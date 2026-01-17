@@ -1,0 +1,26 @@
+/* Layout Styles for TopNavbar */
+.layout {
+  min-height: 100vh;
+  background-color: var(--bg-secondary);
+}
+
+.main-content {
+  padding-top: 0;
+  min-height: calc(100vh - 64px);
+}
+
+.content-container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 2rem;
+}
+
+@media (max-width: 768px) {
+  .content-container {
+    padding: 1rem;
+  }
+  
+  .main-content {
+    min-height: calc(100vh - 56px);
+  }
+}

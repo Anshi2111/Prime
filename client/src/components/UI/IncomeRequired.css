@@ -1,0 +1,66 @@
+.income-required-container {
+  min-height: 60vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+}
+
+.income-required-card {
+  text-align: center;
+  max-width: 500px;
+  padding: 3rem 2rem;
+  background-color: var(--bg-primary);
+  border-radius: 1rem;
+  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--border-color);
+}
+
+.income-required-icon {
+  color: var(--primary-color);
+  margin-bottom: 1.5rem;
+  display: flex;
+  justify-content: center;
+}
+
+.income-required-title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 1rem;
+}
+
+.income-required-description {
+  color: var(--text-secondary);
+  font-size: 1rem;
+  line-height: 1.6;
+  margin-bottom: 1rem;
+}
+
+.income-required-tagline {
+  color: var(--primary-color);
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-style: italic;
+  margin-bottom: 2rem;
+}
+
+.income-required-card .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+@media (max-width: 480px) {
+  .income-required-container {
+    padding: 1rem;
+  }
+  
+  .income-required-card {
+    padding: 2rem 1.5rem;
+  }
+  
+  .income-required-title {
+    font-size: 1.25rem;
+  }
+}

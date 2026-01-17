@@ -1,0 +1,265 @@
+/* Splash Screen Styles */
+.splash-screen {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: linear-gradient(135deg, #0F172A 0%, #1E293B 50%, #334155 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  opacity: 1;
+  transition: opacity 0.5s ease-out;
+  overflow: hidden;
+}
+
+.splash-screen.fade-out {
+  opacity: 0;
+}
+
+.splash-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  z-index: 2;
+  position: relative;
+}
+
+.splash-logo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.logo-icon-large {
+  width: 120px;
+  height: 120px;
+  border-radius: 1.5rem;
+  background: linear-gradient(135deg, var(--primary-color), var(--primary-color-dark));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #F8FAFC;
+  box-shadow: var(--neon-glow-strong);
+  animation: logoFloat 3s ease-in-out infinite;
+}
+
+.splash-title {
+  font-size: 3rem;
+  font-weight: 800;
+  background: linear-gradient(135deg, var(--primary-color), #3B82F6);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  margin: 0;
+  animation: titleGlow 2s ease-in-out infinite alternate;
+}
+
+.splash-tagline {
+  margin-bottom: 3rem;
+}
+
+.splash-tagline p {
+  font-size: 1.25rem;
+  color: #CBD5E1;
+  font-style: italic;
+  font-weight: 500;
+  margin: 0;
+  opacity: 0.9;
+  animation: fadeInUp 1s ease-out 0.5s both;
+}
+
+.splash-loader {
+  width: 200px;
+  animation: fadeInUp 1s ease-out 1s both;
+}
+
+.loader-bar {
+  width: 100%;
+  height: 4px;
+  background-color: rgba(166, 255, 61, 0.2);
+  border-radius: 2px;
+  overflow: hidden;
+  position: relative;
+}
+
+.loader-progress {
+  height: 100%;
+  background: linear-gradient(90deg, var(--primary-color), #3B82F6);
+  border-radius: 2px;
+  animation: loadingProgress 2s ease-in-out infinite;
+  box-shadow: 0 0 10px rgba(166, 255, 61, 0.5);
+}
+
+/* Background Animation */
+.splash-background {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.bg-gradient-1,
+.bg-gradient-2,
+.bg-gradient-3 {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(53, 74, 33, 0.1) 0%, transparent 70%);
+  animation: float 6s ease-in-out infinite;
+}
+
+.bg-gradient-1 {
+  width: 300px;
+  height: 300px;
+  top: 10%;
+  left: 10%;
+  animation-delay: 0s;
+}
+
+.bg-gradient-2 {
+  width: 200px;
+  height: 200px;
+  top: 60%;
+  right: 15%;
+  animation-delay: 2s;
+  background: radial-gradient(circle, rgba(59, 130, 246, 0.1) 0%, transparent 70%);
+}
+
+.bg-gradient-3 {
+  width: 150px;
+  height: 150px;
+  bottom: 20%;
+  left: 20%;
+  animation-delay: 4s;
+  background: radial-gradient(circle, rgba(53, 74, 33, 0.05) 0%, transparent 70%);
+}
+
+/* Animations */
+@keyframes logoFloat {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-10px) scale(1.05);
+  }
+}
+
+@keyframes titleGlow {
+  0% {
+    filter: drop-shadow(0 0 5px rgba(166, 255, 61, 0.3));
+  }
+  100% {
+    filter: drop-shadow(0 0 20px rgba(166, 255, 61, 0.6));
+  }
+}
+
+@keyframes fadeInUp {
+  0% {
+    opacity: 0;
+    transform: translateY(30px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes loadingProgress {
+  0% {
+    width: 0%;
+    transform: translateX(-100%);
+  }
+  50% {
+    width: 100%;
+    transform: translateX(0%);
+  }
+  100% {
+    width: 100%;
+    transform: translateX(100%);
+  }
+}
+
+@keyframes float {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+    opacity: 0.3;
+  }
+  33% {
+    transform: translateY(-20px) rotate(120deg);
+    opacity: 0.6;
+  }
+  66% {
+    transform: translateY(10px) rotate(240deg);
+    opacity: 0.4;
+  }
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .logo-icon-large {
+    width: 80px;
+    height: 80px;
+  }
+  
+  .logo-icon-large svg {
+    width: 48px;
+    height: 48px;
+  }
+  
+  .splash-title {
+    font-size: 2.5rem;
+  }
+  
+  .splash-tagline p {
+    font-size: 1rem;
+    padding: 0 1rem;
+  }
+  
+  .splash-loader {
+    width: 150px;
+  }
+  
+  .bg-gradient-1 {
+    width: 200px;
+    height: 200px;
+  }
+  
+  .bg-gradient-2 {
+    width: 150px;
+    height: 150px;
+  }
+  
+  .bg-gradient-3 {
+    width: 100px;
+    height: 100px;
+  }
+}
+
+@media (max-width: 480px) {
+  .splash-title {
+    font-size: 2rem;
+  }
+  
+  .splash-tagline p {
+    font-size: 0.875rem;
+  }
+  
+  .logo-icon-large {
+    width: 64px;
+    height: 64px;
+  }
+  
+  .logo-icon-large svg {
+    width: 36px;
+    height: 36px;
+  }
+}
