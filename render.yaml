@@ -1,0 +1,65 @@
+services:
+  # Backend API Service
+  - type: web
+    name: smartkharch-api
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000
+      - key: CLIENT_URL
+        fromService:
+          type: web
+          name: smartkharch-frontend
+          property: url
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        value: ./server/data/spendly.db
+      - key: UPI_MERCHANT_ID
+        value: SMARTKHARCH001
+      - key: RATE_LIMIT_WINDOW_MS
+        value: 900000
+      - key: RATE_LIMIT_MAX_REQUESTS
+        value: 100
+      # Optional AI API Keys (set these in Render dashboard)
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: GOOGLEKEY
+        sync: false
+
+  # Frontend React App
+  - type: web
+    name: smartkharch-frontend
+    env: static
+    plan: free
+    buildCommand: cd client && npm install && npm run build
+    staticPublishPath: ./client/build
+    pullRequestPreviewsEnabled: false
+    headers:
+      - path: /*
+        name: X-Robots-Tag
+        value: noindex
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: REACT_APP_API_URL
+        fromService:
+          type: web
+          name: smartkharch-api
+          property: url
+      - key: GENERATE_SOURCEMAP
+        value: false
+      - key: CI
+        value: false
+
+databases:
+  # SQLite will be handled as a file in the backend service
+  # For production, consider upgrading to PostgreSQL

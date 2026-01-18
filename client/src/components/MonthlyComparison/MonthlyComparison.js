@@ -228,12 +228,16 @@ const MonthlyComparison = () => {
           <div className="card-header">
             <h3>Previous Month</h3>
             <span className="month-label">{metadata?.previousMonth}</span>
+            {metadata?.isDefaultData && (
+              <span className="sample-data-badge">Sample Data</span>
+            )}
           </div>
           <div className="card-value">
             ₹{summary?.previousTotal?.toFixed(2) || '0.00'}
           </div>
           <div className="card-meta">
             {summary?.previousTransactionCount || 0} transactions
+            {metadata?.isDefaultData && <span className="sample-indicator"> (simulated)</span>}
           </div>
         </div>
 
@@ -250,6 +254,17 @@ const MonthlyComparison = () => {
           </div>
         </div>
       </div>
+
+      {/* Default Data Notice */}
+      {metadata?.isDefaultData && (
+        <div className="default-data-notice">
+          <FiAlertCircle size={16} />
+          <div className="notice-content">
+            <strong>Sample Data Notice:</strong> Previous month data is simulated for comparison purposes since no actual data was found. 
+            The comparison shows sample spending patterns based on your current categories.
+          </div>
+        </div>
+      )}
 
       {/* Chart Section */}
       <div className="chart-section">
@@ -274,78 +289,186 @@ const MonthlyComparison = () => {
         <div className="chart-container">
           <ResponsiveContainer width="100%" height="100%">
             {chartType === 'line' ? (
-              <LineChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-color)" />
+              <LineChart data={chartData} margin={{ top: 20, right: 30, left: 20, bottom: 20 }}>
+                <defs>
+                  <linearGradient id="currentGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#10B981" stopOpacity={0.3}/>
+                    <stop offset="95%" stopColor="#10B981" stopOpacity={0.05}/>
+                  </linearGradient>
+                  <linearGradient id="previousGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#6366F1" stopOpacity={0.2}/>
+                    <stop offset="95%" stopColor="#6366F1" stopOpacity={0.05}/>
+                  </linearGradient>
+                  <filter id="glow">
+                    <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
+                    <feMerge> 
+                      <feMergeNode in="coloredBlur"/>
+                      <feMergeNode in="SourceGraphic"/>
+                    </feMerge>
+                  </filter>
+                </defs>
+                <CartesianGrid 
+                  strokeDasharray="2 4" 
+                  stroke="var(--border-color)" 
+                  strokeOpacity={0.3}
+                  horizontal={true}
+                  vertical={false}
+                />
                 <XAxis 
                   dataKey="day" 
                   stroke="var(--text-secondary)"
-                  fontSize={12}
+                  fontSize={11}
+                  tickLine={false}
+                  axisLine={{ stroke: 'var(--border-color)', strokeWidth: 1 }}
+                  tick={{ fill: 'var(--text-secondary)' }}
                 />
                 <YAxis 
                   stroke="var(--text-secondary)"
-                  fontSize={12}
+                  fontSize={11}
+                  tickLine={false}
+                  axisLine={{ stroke: 'var(--border-color)', strokeWidth: 1 }}
+                  tick={{ fill: 'var(--text-secondary)' }}
                   tickFormatter={(value) => `₹${value}`}
                 />
                 <Tooltip 
                   contentStyle={{
                     backgroundColor: 'var(--card-bg)',
-                    border: '1px solid var(--border-color)',
-                    borderRadius: '8px'
+                    border: '2px solid var(--primary-color)',
+                    borderRadius: '12px',
+                    boxShadow: '0 10px 25px rgba(0,0,0,0.15)',
+                    padding: '12px 16px',
+                    fontSize: '13px'
                   }}
-                  formatter={(value) => [`₹${value.toFixed(2)}`, '']}
+                  labelStyle={{ color: 'var(--text-primary)', fontWeight: '600', marginBottom: '4px' }}
+                  formatter={(value, name) => [
+                    <span style={{ color: name === metadata?.currentMonth ? '#10B981' : '#6366F1', fontWeight: '600' }}>
+                      ₹{value.toFixed(2)}
+                    </span>, 
+                    name
+                  ]}
+                  cursor={{ stroke: 'var(--primary-color)', strokeWidth: 1, strokeDasharray: '3 3' }}
                 />
-                <Legend />
+                <Legend 
+                  wrapperStyle={{ paddingTop: '20px' }}
+                  iconType="circle"
+                />
                 <Line
                   type="monotone"
                   dataKey="current"
                   stroke="#10B981"
-                  strokeWidth={3}
-                  dot={{ fill: '#10B981', strokeWidth: 2, r: 4 }}
+                  strokeWidth={4}
+                  dot={{ 
+                    fill: '#10B981', 
+                    strokeWidth: 3, 
+                    r: 5,
+                    stroke: '#ffffff',
+                    filter: 'url(#glow)'
+                  }}
+                  activeDot={{ 
+                    r: 7, 
+                    fill: '#10B981',
+                    stroke: '#ffffff',
+                    strokeWidth: 3,
+                    filter: 'url(#glow)'
+                  }}
                   name={metadata?.currentMonth}
+                  fill="url(#currentGradient)"
                 />
                 <Line
                   type="monotone"
                   dataKey="previous"
-                  stroke="#6B7280"
-                  strokeWidth={2}
-                  strokeDasharray="5 5"
-                  dot={{ fill: '#6B7280', strokeWidth: 2, r: 3 }}
+                  stroke="#6366F1"
+                  strokeWidth={3}
+                  strokeDasharray="8 4"
+                  dot={{ 
+                    fill: '#6366F1', 
+                    strokeWidth: 2, 
+                    r: 4,
+                    stroke: '#ffffff'
+                  }}
+                  activeDot={{ 
+                    r: 6, 
+                    fill: '#6366F1',
+                    stroke: '#ffffff',
+                    strokeWidth: 2
+                  }}
                   name={metadata?.previousMonth}
+                  fill="url(#previousGradient)"
                 />
               </LineChart>
             ) : (
-              <BarChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-color)" />
+              <BarChart data={chartData} margin={{ top: 20, right: 30, left: 20, bottom: 20 }}>
+                <defs>
+                  <linearGradient id="currentBarGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#10B981" stopOpacity={1}/>
+                    <stop offset="100%" stopColor="#059669" stopOpacity={0.8}/>
+                  </linearGradient>
+                  <linearGradient id="previousBarGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#6366F1" stopOpacity={1}/>
+                    <stop offset="100%" stopColor="#4F46E5" stopOpacity={0.8}/>
+                  </linearGradient>
+                  <filter id="barShadow">
+                    <feDropShadow dx="0" dy="2" stdDeviation="2" floodOpacity="0.2"/>
+                  </filter>
+                </defs>
+                <CartesianGrid 
+                  strokeDasharray="2 4" 
+                  stroke="var(--border-color)" 
+                  strokeOpacity={0.3}
+                  horizontal={true}
+                  vertical={false}
+                />
                 <XAxis 
                   dataKey="day" 
                   stroke="var(--text-secondary)"
-                  fontSize={12}
+                  fontSize={11}
+                  tickLine={false}
+                  axisLine={{ stroke: 'var(--border-color)', strokeWidth: 1 }}
+                  tick={{ fill: 'var(--text-secondary)' }}
                 />
                 <YAxis 
                   stroke="var(--text-secondary)"
-                  fontSize={12}
+                  fontSize={11}
+                  tickLine={false}
+                  axisLine={{ stroke: 'var(--border-color)', strokeWidth: 1 }}
+                  tick={{ fill: 'var(--text-secondary)' }}
                   tickFormatter={(value) => `₹${value}`}
                 />
                 <Tooltip 
                   contentStyle={{
                     backgroundColor: 'var(--card-bg)',
-                    border: '1px solid var(--border-color)',
-                    borderRadius: '8px'
+                    border: '2px solid var(--primary-color)',
+                    borderRadius: '12px',
+                    boxShadow: '0 10px 25px rgba(0,0,0,0.15)',
+                    padding: '12px 16px',
+                    fontSize: '13px'
                   }}
-                  formatter={(value) => [`₹${value.toFixed(2)}`, '']}
+                  labelStyle={{ color: 'var(--text-primary)', fontWeight: '600', marginBottom: '4px' }}
+                  formatter={(value, name) => [
+                    <span style={{ color: name === metadata?.currentMonth ? '#10B981' : '#6366F1', fontWeight: '600' }}>
+                      ₹{value.toFixed(2)}
+                    </span>, 
+                    name
+                  ]}
+                  cursor={{ fill: 'rgba(99, 102, 241, 0.1)' }}
                 />
-                <Legend />
+                <Legend 
+                  wrapperStyle={{ paddingTop: '20px' }}
+                  iconType="rect"
+                />
                 <Bar
                   dataKey="current"
-                  fill="#10B981"
+                  fill="url(#currentBarGradient)"
                   name={metadata?.currentMonth}
-                  radius={[2, 2, 0, 0]}
+                  radius={[4, 4, 0, 0]}
+                  filter="url(#barShadow)"
                 />
                 <Bar
                   dataKey="previous"
-                  fill="#6B7280"
+                  fill="url(#previousBarGradient)"
                   name={metadata?.previousMonth}
-                  radius={[2, 2, 0, 0]}
+                  radius={[4, 4, 0, 0]}
+                  filter="url(#barShadow)"
                 />
               </BarChart>
             )}

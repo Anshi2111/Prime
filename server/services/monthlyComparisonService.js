@@ -39,9 +39,19 @@ class MonthlyComparisonService {
       
       console.log(`Found ${currentTransactions.length} current month transactions, ${previousTransactions.length} previous month transactions`);
       
+      // If no previous month data exists, generate sample data for comparison
+      let finalPreviousTransactions = previousTransactions;
+      let isDefaultData = false;
+      
+      if (previousTransactions.length === 0) {
+        console.log('No previous month data found, generating default comparison data...');
+        finalPreviousTransactions = await this.generateDefaultPreviousData(db, userId, previousMonthStart);
+        isDefaultData = true;
+      }
+      
       // Process data for charts and analysis
       const currentMonthData = this.processMonthlyData(currentTransactions, currentMonthStart);
-      const previousMonthData = this.processMonthlyData(previousTransactions, previousMonthStart);
+      const previousMonthData = this.processMonthlyData(finalPreviousTransactions, previousMonthStart);
       
       // Generate chart datasets
       const chartData = this.generateChartData(currentMonthData, previousMonthData, currentMonth, previousMonth);
@@ -50,11 +60,14 @@ class MonthlyComparisonService {
       const summary = this.calculateSummaryStats(currentMonthData, previousMonthData);
       
       // Prepare AI-ready summary (NO calculations by AI)
-      const aiSummary = this.prepareAISummary(summary, currentMonth, previousMonth);
+      const aiSummary = this.prepareAISummary(summary, currentMonth, previousMonth, isDefaultData);
       
       return {
         chartData,
-        summary,
+        summary: {
+          ...summary,
+          isDefaultData
+        },
         aiSummary,
         metadata: {
           currentMonth: format(currentMonth, 'MMMM yyyy'),
@@ -62,13 +75,154 @@ class MonthlyComparisonService {
           currentMonthStart: currentMonthStart.toISOString(),
           currentMonthEnd: currentMonthEnd.toISOString(),
           previousMonthStart: previousMonthStart.toISOString(),
-          previousMonthEnd: previousMonthEnd.toISOString()
+          previousMonthEnd: previousMonthEnd.toISOString(),
+          isDefaultData
         }
       };
     } catch (error) {
       console.error('Error in getMonthlyComparison:', error);
       throw error;
     }
+  }
+
+  /**
+   * Generate default previous month data for comparison when no actual data exists
+   * @param {Object} db - Database connection
+   * @param {number} userId - User ID
+   * @param {Date} previousMonthStart - Start of previous month
+   * @returns {Array} Array of sample transactions
+   */
+  static async generateDefaultPreviousData(db, userId, previousMonthStart) {
+    try {
+      // Get user's categories to generate realistic sample data
+      const categories = await new Promise((resolve, reject) => {
+        db.all('SELECT id, name, color FROM categories WHERE user_id = ?', [userId], (err, rows) => {
+          if (err) reject(err);
+          else resolve(rows || []);
+        });
+      });
+
+      if (categories.length === 0) {
+        console.log('No categories found for user, using generic sample data');
+        return this.getGenericSampleData(previousMonthStart);
+      }
+
+      // Generate sample transactions based on user's actual categories
+      const sampleTransactions = [];
+      const daysInMonth = getDaysInMonth(previousMonthStart);
+
+      // Define sample spending patterns for different category types
+      const categoryPatterns = {
+        'Food': [
+          { amount: 450, description: 'Grocery shopping' },
+          { amount: 280, description: 'Restaurant dinner' },
+          { amount: 150, description: 'Coffee and snacks' },
+          { amount: 320, description: 'Weekly groceries' },
+          { amount: 180, description: 'Lunch expenses' }
+        ],
+        'Travel': [
+          { amount: 850, description: 'Monthly transport pass' },
+          { amount: 120, description: 'Taxi fare' },
+          { amount: 200, description: 'Fuel expenses' },
+          { amount: 300, description: 'Weekend trip' }
+        ],
+        'Entertainment': [
+          { amount: 300, description: 'Movie tickets' },
+          { amount: 150, description: 'Streaming subscription' },
+          { amount: 200, description: 'Concert tickets' },
+          { amount: 100, description: 'Gaming expenses' }
+        ],
+        'Health': [
+          { amount: 450, description: 'Doctor consultation' },
+          { amount: 280, description: 'Pharmacy medicines' },
+          { amount: 120, description: 'Health supplements' }
+        ],
+        'Shopping': [
+          { amount: 650, description: 'Clothing purchase' },
+          { amount: 320, description: 'Home supplies' },
+          { amount: 180, description: 'Personal care items' }
+        ],
+        'Others': [
+          { amount: 500, description: 'Utility bills' },
+          { amount: 350, description: 'Internet subscription' },
+          { amount: 250, description: 'Miscellaneous expenses' }
+        ]
+      };
+
+      // Generate transactions for each category
+      categories.forEach(category => {
+        const categoryName = category.name;
+        let patterns = categoryPatterns[categoryName];
+        
+        // If no specific pattern, use generic pattern
+        if (!patterns) {
+          patterns = [
+            { amount: 200, description: `${categoryName} expense` },
+            { amount: 150, description: `${categoryName} purchase` },
+            { amount: 300, description: `${categoryName} payment` }
+          ];
+        }
+
+        // Add 2-4 transactions per category
+        const transactionCount = Math.floor(Math.random() * 3) + 2;
+        for (let i = 0; i < transactionCount && i < patterns.length; i++) {
+          const pattern = patterns[i];
+          const randomDay = Math.floor(Math.random() * daysInMonth) + 1;
+          const transactionDate = new Date(previousMonthStart);
+          transactionDate.setDate(randomDay);
+
+          sampleTransactions.push({
+            id: `sample_${category.id}_${i}`,
+            amount: pattern.amount,
+            description: `[Sample] ${pattern.description}`,
+            transaction_date: transactionDate.toISOString().split('T')[0],
+            created_at: transactionDate.toISOString(),
+            category_name: categoryName,
+            category_color: category.color || '#6B7280'
+          });
+        }
+      });
+
+      console.log(`Generated ${sampleTransactions.length} sample transactions for previous month comparison`);
+      return sampleTransactions;
+
+    } catch (error) {
+      console.error('Error generating default previous data:', error);
+      return this.getGenericSampleData(previousMonthStart);
+    }
+  }
+
+  /**
+   * Get generic sample data when no categories are available
+   * @param {Date} previousMonthStart - Start of previous month
+   * @returns {Array} Array of generic sample transactions
+   */
+  static getGenericSampleData(previousMonthStart) {
+    const daysInMonth = getDaysInMonth(previousMonthStart);
+    const genericTransactions = [
+      { amount: 500, description: '[Sample] Food expenses', category_name: 'Food' },
+      { amount: 300, description: '[Sample] Transportation', category_name: 'Travel' },
+      { amount: 200, description: '[Sample] Entertainment', category_name: 'Entertainment' },
+      { amount: 400, description: '[Sample] Utilities', category_name: 'Others' },
+      { amount: 250, description: '[Sample] Shopping', category_name: 'Shopping' },
+      { amount: 150, description: '[Sample] Health expenses', category_name: 'Health' }
+    ];
+
+    return genericTransactions.map((transaction, index) => {
+      const randomDay = Math.floor(Math.random() * daysInMonth) + 1;
+      const transactionDate = new Date(previousMonthStart);
+      transactionDate.setDate(randomDay);
+
+      return {
+        id: `generic_sample_${index}`,
+        amount: transaction.amount,
+        description: transaction.description,
+        transaction_date: transactionDate.toISOString().split('T')[0],
+        created_at: transactionDate.toISOString(),
+        category_name: transaction.category_name,
+        category_color: '#6B7280'
+      };
+    });
   }
   
   static getTransactionsForPeriod(db, userId, startDate, endDate) {
@@ -306,7 +460,7 @@ class MonthlyComparisonService {
    * Prepare AI-ready summary (NO calculations by AI)
    * AI will ONLY interpret this pre-computed data
    */
-  static prepareAISummary(summary, currentMonth, previousMonth) {
+  static prepareAISummary(summary, currentMonth, previousMonth, isDefaultData = false) {
     const topCategoryChanges = summary.categoryComparison.slice(0, 3);
     
     return {
@@ -334,7 +488,11 @@ class MonthlyComparisonService {
       transactionCounts: {
         current: summary.currentTransactionCount,
         previous: summary.previousTransactionCount
-      }
+      },
+      isDefaultData,
+      dataNote: isDefaultData ? 
+        'Previous month data is simulated for comparison purposes. Actual spending patterns may vary.' :
+        'Data represents actual spending from both months.'
     };
   }
 }
