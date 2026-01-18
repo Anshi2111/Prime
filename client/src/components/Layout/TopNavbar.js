@@ -15,7 +15,8 @@ import {
   FiDollarSign,
   FiSettings,
   FiLock,
-  FiZap
+  FiZap,
+  FiTrendingUp
 } from 'react-icons/fi';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -55,6 +56,13 @@ const TopNavbar = () => {
       icon: FiBarChart2,
       enabled: hasMonthlyIncome,
       tooltip: !hasMonthlyIncome ? 'Set monthly income to unlock analytics' : null
+    },
+    {
+      name: 'Monthly Compare',
+      path: '/monthly-comparison',
+      icon: FiTrendingUp,
+      enabled: hasMonthlyIncome,
+      tooltip: !hasMonthlyIncome ? 'Set monthly income to unlock monthly comparison' : null
     },
     {
       name: 'AI Guidance',
@@ -148,14 +156,14 @@ const TopNavbar = () => {
             onMouseLeave={handleLogoLeave}
           >
             <div className="logo-icon">
-              <FiTarget size={24} />
+              <img src="/logo-icon.svg" alt="SmartKharch" width="24" height="24" />
             </div>
             <span className="logo-text">SmartKharch</span>
             
             {/* Tooltip */}
             {showTooltip && (
               <div className="logo-tooltip" ref={tooltipRef}>
-                "Pehle frustrate hona hai, phir baad mein problem nahi"
+                "Pehle pata chale, baad mein problem nahi"
               </div>
             )}
           </Link>
@@ -170,7 +178,8 @@ const TopNavbar = () => {
                   to={item.path}
                   className={`nav-link ${isActiveRoute(item.path) ? 'active' : ''} ${!item.enabled ? 'disabled' : ''}`}
                   onClick={(e) => handleNavClick(item, e)}
-                  title={item.tooltip}
+                  title={item.tooltip || item.name}
+                  data-tooltip={item.name}
                 >
                   <item.icon size={18} />
                   <span>{item.name}</span>
@@ -205,6 +214,7 @@ const TopNavbar = () => {
               className="profile-button"
               onClick={handleProfileClick}
               aria-label="Profile menu"
+              title="Click to open profile menu"
             >
               <div className="profile-avatar">
                 {user?.avatarUrl ? (
@@ -218,6 +228,11 @@ const TopNavbar = () => {
                   {user?.name || user?.email?.split('@')[0] || 'User'}
                 </span>
                 <span className="profile-email">{user?.email}</span>
+              </div>
+              <div className="profile-dropdown-indicator">
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
+                  <path d="M6 8L2 4h8L6 8z"/>
+                </svg>
               </div>
             </button>
 
@@ -301,9 +316,15 @@ const TopNavbar = () => {
                 to={item.path}
                 className={`mobile-nav-link ${isActiveRoute(item.path) ? 'active' : ''} ${!item.enabled ? 'disabled' : ''}`}
                 onClick={(e) => handleNavClick(item, e)}
+                title={item.tooltip || item.name}
               >
                 <item.icon size={20} />
-                <span>{item.name}</span>
+                <div className="mobile-nav-text">
+                  <span className="mobile-nav-name">{item.name}</span>
+                  {!item.enabled && item.tooltip && (
+                    <span className="mobile-nav-tooltip">{item.tooltip}</span>
+                  )}
+                </div>
                 {!item.enabled && <FiLock size={16} className="lock-icon" />}
               </Link>
             ))}
@@ -321,6 +342,29 @@ const TopNavbar = () => {
                   <span className="income-warning">⚠️ Set monthly income to unlock features</span>
                 )}
               </div>
+            </div>
+            
+            <div className="mobile-menu-actions">
+              <button
+                className="mobile-action-btn"
+                onClick={() => {
+                  setShowMobileMenu(false);
+                  navigate('/settings');
+                }}
+              >
+                <FiSettings size={16} />
+                Settings
+              </button>
+              <button
+                className="mobile-action-btn logout"
+                onClick={() => {
+                  setShowMobileMenu(false);
+                  handleLogout();
+                }}
+              >
+                <FiLogOut size={16} />
+                Logout
+              </button>
             </div>
           </div>
         </div>

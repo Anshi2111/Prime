@@ -7,7 +7,8 @@ import {
   FiSettings, 
   FiLogOut,
   FiX,
-  FiTarget
+  FiTarget,
+  FiDollarSign
 } from 'react-icons/fi';
 import { useAuth } from '../../contexts/AuthContext';
 import './Sidebar.css';
@@ -25,6 +26,11 @@ const Sidebar = ({ isOpen, onClose }) => {
       path: '/dashboard',
       icon: FiHome,
       label: 'Dashboard'
+    },
+    {
+      path: '/money-allocation',
+      icon: FiDollarSign,
+      label: 'Money Allocation'
     },
     {
       path: '/budget',

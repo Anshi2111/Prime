@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import axios from 'axios';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import axios from '../utils/axiosConfig'; // Use configured axios
 import { toast } from 'react-toastify';
 
 const AuthContext = createContext();
@@ -15,31 +15,56 @@ export const useAuth = () => {
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [isInitialized, setIsInitialized] = useState(false);
+  const fetchingProfile = useRef(false);
 
-  useEffect(() => {
-    const token = localStorage.getItem('token');
-    if (token) {
-      // Set default authorization header
-      axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-      
-      // Verify token and get user profile
-      fetchUserProfile();
-    } else {
-      setLoading(false);
-    }
+  const logout = useCallback(() => {
+    localStorage.removeItem('token');
+    delete axios.defaults.headers.common['Authorization'];
+    setUser(null);
+    fetchingProfile.current = false;
+    toast.info('Logged out successfully');
   }, []);
 
-  const fetchUserProfile = async () => {
+  const fetchUserProfile = useCallback(async () => {
+    // Prevent multiple simultaneous calls
+    if (fetchingProfile.current) return;
+    
+    const token = localStorage.getItem('token');
+    if (!token) {
+      setLoading(false);
+      return;
+    }
+    
+    fetchingProfile.current = true;
     try {
       const response = await axios.get('/api/auth/profile');
       setUser(response.data.user);
     } catch (error) {
       console.error('Failed to fetch user profile:', error);
-      logout();
+      // Interceptor will handle 401/403 errors automatically
+      if (error.response?.status === 401 || error.response?.status === 403) {
+        logout();
+      }
     } finally {
       setLoading(false);
+      fetchingProfile.current = false;
     }
-  };
+  }, [logout]);
+
+  useEffect(() => {
+    if (isInitialized) return;
+    
+    const token = localStorage.getItem('token');
+    if (token) {
+      // Verify token and get user profile
+      fetchUserProfile();
+    } else {
+      setLoading(false);
+    }
+    
+    setIsInitialized(true);
+  }, [isInitialized, fetchUserProfile]);
 
   const login = async (email, password) => {
     try {
@@ -69,9 +94,8 @@ export const AuthProvider = ({ children }) => {
         return { success: false, error: message };
       }
       
-      // Store token
+      // Store token - axios interceptor will attach it automatically
       localStorage.setItem('token', token);
-      axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
       
       setUser(user);
       toast.success('Welcome back! Login successful.');
@@ -147,9 +171,8 @@ export const AuthProvider = ({ children }) => {
         return { success: false, error: message };
       }
       
-      // Store token
+      // Store token - axios interceptor will attach it automatically
       localStorage.setItem('token', token);
-      axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
       
       setUser(user);
       toast.success('Welcome to SmartKharch! Account created successfully.');
@@ -165,9 +188,20 @@ export const AuthProvider = ({ children }) => {
         const serverMessage = error.response.data?.error;
         
         if (status === 409) {
-          message = 'An account with this email already exists. Please sign in instead.';
+          message = 'An account with this email already exists.';
+          toast.error(message, {
+            toastId: 'registration-conflict', // Prevent duplicate toasts
+            autoClose: 6000
+          });
+          return { 
+            success: false, 
+            error: message,
+            shouldRedirectToLogin: true // Signal to redirect to login
+          };
         } else if (status === 400) {
           message = serverMessage || 'Please check your information and try again';
+        } else if (status === 429) {
+          message = 'Too many registration attempts. Please wait a moment and try again.';
         } else if (status === 500) {
           message = 'Server error. Please try again later.';
         } else {
@@ -177,16 +211,11 @@ export const AuthProvider = ({ children }) => {
         message = 'Network error. Please check your internet connection.';
       }
       
-      toast.error(message);
+      if (error.response?.status !== 409) {
+        toast.error(message);
+      }
       return { success: false, error: message };
     }
-  };
-
-  const logout = () => {
-    localStorage.removeItem('token');
-    delete axios.defaults.headers.common['Authorization'];
-    setUser(null);
-    toast.info('Logged out successfully');
   };
 
   const value = {

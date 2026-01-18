@@ -1,21 +1,85 @@
 .dashboard {
   padding: 0;
+  width: 100%;
+  min-height: 100%;
 }
 
 .dashboard-header {
-  margin-bottom: 2rem;
+  margin-bottom: 1.5rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.dashboard-header > div {
+  flex: 1;
+  min-width: 200px;
+}
+
+.dashboard-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.dashboard-header .btn {
+  padding: 0.5rem 1rem;
+  min-width: auto;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+@media (max-width: 768px) {
+  .dashboard-header {
+    flex-direction: column;
+    align-items: stretch;
+    margin-bottom: 1rem;
+  }
+  
+  .dashboard-header > div:last-child {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  
+  .dashboard-header .btn {
+    flex: 1;
+    min-width: 100px;
+    max-width: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .dashboard-header {
+    margin-bottom: 0.75rem;
+  }
+  
+  .dashboard-actions {
+    gap: 0.25rem;
+  }
+  
+  .dashboard-header .btn {
+    padding: 0.4rem 0.8rem;
+    font-size: 0.75rem;
+  }
 }
 
 .dashboard-title {
-  font-size: 2rem;
+  font-size: clamp(1.5rem, 4vw, 2rem);
   font-weight: 700;
   color: var(--text-primary);
   margin-bottom: 0.5rem;
+  line-height: 1.2;
 }
 
 .dashboard-subtitle {
   color: var(--text-secondary);
-  font-size: 1rem;
+  font-size: clamp(0.875rem, 2.5vw, 1rem);
+  line-height: 1.4;
 }
 
 /* Overview Cards */
@@ -23,18 +87,21 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 1rem;
-  margin-bottom: 2rem;
+  margin-bottom: 1.5rem;
+  width: 100%;
 }
 
 .overview-card {
   background-color: var(--bg-primary);
   border-radius: 0.75rem;
-  padding: 1.5rem;
+  padding: 1.25rem;
   box-shadow: var(--shadow);
   border: 1px solid var(--border-color);
   display: flex;
   align-items: center;
   gap: 1rem;
+  min-height: 90px;
+  width: 100%;
 }
 
 .card-icon {
@@ -53,6 +120,72 @@
 
 .card-content {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.card-value {
+  font-size: clamp(1.125rem, 3vw, 1.5rem);
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 0.25rem;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  line-height: 1.2;
+}
+
+.card-label {
+  color: var(--text-secondary);
+  font-size: clamp(0.75rem, 2vw, 0.875rem);
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  line-height: 1.3;
+}
+
+/* Responsive overview cards */
+@media (max-width: 480px) {
+  .overview-cards {
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+  
+  .overview-card {
+    padding: 1rem;
+    min-height: 80px;
+    gap: 0.75rem;
+  }
+  
+  .card-icon {
+    width: 40px;
+    height: 40px;
+    font-size: 1rem;
+  }
+}
+
+@media (min-width: 481px) and (max-width: 768px) {
+  .overview-cards {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.875rem;
+  }
+}
+
+@media (min-width: 769px) and (max-width: 1024px) {
+  .overview-cards {
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  }
+}
+
+@media (min-width: 1025px) {
+  .overview-cards {
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 1.25rem;
+  }
+  
+  .overview-card {
+    padding: 1.5rem;
+    min-height: 100px;
+  }
 }
 
 .card-value {
@@ -70,13 +203,261 @@
 
 /* Quick Payment Section */
 .quick-payment-section {
+  margin-bottom: 1.5rem;
+  width: 100%;
+}
+
+.section-header {
+  margin-bottom: 1.5rem;
+}
+
+.section-title {
+  font-size: clamp(1.25rem, 3.5vw, 1.5rem);
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 0.5rem;
+  line-height: 1.2;
+}
+
+.section-subtitle {
+  color: var(--text-secondary);
+  font-size: clamp(0.875rem, 2.5vw, 1rem);
+  line-height: 1.4;
+}
+
+.payment-subsection {
   margin-bottom: 2rem;
+}
+
+.payment-subsection:last-child {
+  margin-bottom: 0;
+}
+
+.subsection-title {
+  font-size: clamp(1rem, 2.5vw, 1.125rem);
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0 0 1rem 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .payment-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
   gap: 1rem;
+  width: 100%;
+}
+
+.payment-card {
+  background-color: var(--bg-primary);
+  border-radius: 0.75rem;
+  padding: 1.25rem;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border-color);
+  transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+  width: 100%;
+  min-height: 120px;
+}
+
+.payment-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-lg);
+  border-color: var(--primary-color);
+}
+
+.payment-card-header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.category-color {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.category-info {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.category-name {
+  font-size: clamp(0.875rem, 2.5vw, 1rem);
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0 0 0.25rem 0;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  line-height: 1.3;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.expense-badge {
+  font-size: 0.7rem;
+  font-weight: 500;
+  padding: 0.15rem 0.4rem;
+  border-radius: 0.375rem;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+  flex-shrink: 0;
+}
+
+.fixed-badge {
+  background-color: rgba(239, 68, 68, 0.1);
+  color: #DC2626;
+  border: 1px solid rgba(239, 68, 68, 0.2);
+}
+
+.variable-badge {
+  background-color: rgba(59, 130, 246, 0.1);
+  color: #2563EB;
+  border: 1px solid rgba(59, 130, 246, 0.2);
+}
+
+.balance-label {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.category-balance {
+  font-size: clamp(1rem, 3vw, 1.25rem);
+  font-weight: 700;
+  color: var(--success-color);
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  line-height: 1.2;
+}
+
+.pay-now-btn {
+  width: 100%;
+  padding: 0.75rem;
+  background: linear-gradient(135deg, var(--primary-color), var(--primary-color-dark));
+  color: #F8FAFC;
+  border: none;
+  border-radius: 0.5rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease-in-out;
+  font-size: clamp(0.8rem, 2.5vw, 0.875rem);
+  min-height: 44px;
+}
+
+.pay-now-btn:hover {
+  background: linear-gradient(135deg, var(--primary-color-dark), var(--primary-color));
+  transform: translateY(-1px);
+  box-shadow: var(--neon-glow);
+}
+
+/* Responsive payment cards */
+@media (max-width: 480px) {
+  .payment-cards {
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+  }
+  
+  .payment-card,
+  .unified-expense-card {
+    padding: 1rem;
+    min-height: 100px;
+  }
+  
+  .payment-card-header {
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+  }
+  
+  .category-name {
+    font-size: 0.875rem;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+  }
+  
+  .expense-badge {
+    font-size: 0.65rem;
+    padding: 0.1rem 0.3rem;
+  }
+  
+  .pay-now-btn,
+  .unified-pay-btn {
+    padding: 0.625rem;
+    min-height: 40px;
+  }
+  
+  .section-header {
+    margin-bottom: 1rem;
+  }
+  
+  .quick-payment-section {
+    margin-bottom: 1rem;
+  }
+}
+
+@media (min-width: 481px) and (max-width: 768px) {
+  .payment-cards {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.875rem;
+  }
+}
+
+@media (min-width: 769px) and (max-width: 1024px) {
+  .payment-cards {
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  }
+}
+
+@media (min-width: 1025px) {
+  .payment-cards {
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 1.25rem;
+  }
+  
+  .payment-card,
+  .unified-expense-card {
+    padding: 1.5rem;
+    min-height: 130px;
+  }
+  
+  .quick-payment-section {
+    margin-bottom: 2rem;
+  }
+}
+
+@media (max-width: 768px) {
+  .payment-cards {
+    grid-template-columns: 1fr;
+  }
+  
+  .payment-card {
+    padding: 1rem;
+  }
+  
+  .category-balance {
+    font-size: 1.1rem;
+  }
+  
+  .overview-cards {
+    grid-template-columns: 1fr;
+  }
+  
+  .overview-card {
+    padding: 1rem;
+    min-height: 80px;
+  }
+  
+  .card-value {
+    font-size: 1.25rem;
+  }
 }
 
 .payment-card {
@@ -110,6 +491,7 @@
 
 .category-info {
   flex: 1;
+  min-width: 0; /* Allow text to shrink */
 }
 
 .category-name {
@@ -117,12 +499,16 @@
   font-weight: 600;
   color: var(--text-primary);
   margin: 0 0 0.25rem 0;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
 }
 
 .category-balance {
   font-size: 1.25rem;
   font-weight: 700;
   color: var(--success-color);
+  word-wrap: break-word;
+  overflow-wrap: break-word;
 }
 
 .pay-now-btn {
@@ -287,4 +673,124 @@
   .stat-value {
     font-size: 1.25rem;
   }
+}
+/* AI Insights Card */
+.overview-card.ai-insights-card {
+  background: linear-gradient(135deg, var(--primary-color), var(--primary-dark));
+  color: white;
+  cursor: pointer;
+  border: none;
+}
+
+.overview-card.ai-insights-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 30px rgba(53, 74, 33, 0.3);
+}
+
+.card-icon.ai-icon {
+  background: rgba(255, 255, 255, 0.2);
+  color: white;
+  backdrop-filter: blur(10px);
+}
+
+.ai-insights-card .card-value {
+  color: white;
+  font-size: 1.125rem;
+}
+
+.ai-insights-card .card-label {
+  color: rgba(255, 255, 255, 0.9);
+}
+/* Income Card Styles */
+.payment-card.income-card {
+  border-left: 4px solid var(--success-color);
+}
+
+.payment-card.income-card:hover {
+  border-color: var(--success-color);
+}
+
+.payment-card.expense-card {
+  border-left: 4px solid var(--primary-color);
+}
+
+.income-color {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--success-color) !important;
+}
+
+.income-type {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  margin-left: 0.25rem;
+}
+
+.income-btn {
+  background: linear-gradient(135deg, var(--success-color), #16A34A) !important;
+}
+
+.income-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #16A34A, #15803D) !important;
+  transform: translateY(-1px);
+}
+
+.expense-btn {
+  background: linear-gradient(135deg, var(--primary-color), var(--primary-color-dark));
+}
+
+.expense-description {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  margin-top: 0.25rem;
+  line-height: 1.3;
+}
+
+/* Unified Expense Cards - Same design for both fixed and variable */
+.unified-expense-card {
+  background-color: var(--bg-primary);
+  border-radius: 0.75rem;
+  padding: 1.25rem;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border-color);
+  transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+  width: 100%;
+  min-height: 120px;
+}
+
+.unified-expense-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-lg);
+  border-color: var(--primary-color);
+}
+
+.unified-pay-btn {
+  width: 100%;
+  padding: 0.75rem;
+  background: linear-gradient(135deg, var(--primary-color), var(--primary-color-dark));
+  color: #F8FAFC;
+  border: none;
+  border-radius: 0.5rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease-in-out;
+  font-size: clamp(0.8rem, 2.5vw, 0.875rem);
+  min-height: 44px;
+  box-shadow: var(--neon-glow);
+}
+
+.unified-pay-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, var(--primary-color-dark), var(--primary-color));
+  transform: translateY(-1px);
+  box-shadow: var(--neon-glow-strong);
+}
+
+.unified-pay-btn:disabled {
+  background: linear-gradient(135deg, var(--text-muted), #9CA3AF);
+  cursor: not-allowed;
+  opacity: 0.6;
+  transform: none;
+  box-shadow: none;
 }

@@ -8,22 +8,26 @@ import {
   FiTrash2,
   FiDollarSign,
   FiPercent,
-  FiTarget
+  FiTarget,
+  FiLock
 } from 'react-icons/fi';
 import { useAuth } from '../../contexts/AuthContext';
 import LoadingSpinner from '../UI/LoadingSpinner';
 import IncomeRequired from '../UI/IncomeRequired';
 import CategoryEditor from './CategoryEditor';
+import BudgetWizard from '../BudgetWizard/BudgetWizard';
 import './BudgetPlanning.css';
 
 const BudgetPlanning = () => {
   const { user } = useAuth();
   const [summary, setSummary] = useState(null);
   const [categories, setCategories] = useState([]);
+  const [fixedExpenses, setFixedExpenses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCategoryEditor, setShowCategoryEditor] = useState(false);
   const [editingCategory, setEditingCategory] = useState(null);
   const [actionLoading, setActionLoading] = useState('');
+  const [showBudgetWizard, setShowBudgetWizard] = useState(false);
 
   useEffect(() => {
     if (user?.monthlySalary > 0) {
@@ -40,13 +44,15 @@ const BudgetPlanning = () => {
 
   const fetchBudgetData = async () => {
     try {
-      const [summaryRes, categoriesRes] = await Promise.all([
+      const [summaryRes, categoriesRes, fixedExpensesRes] = await Promise.all([
         axios.get('/api/budget/summary'),
-        axios.get('/api/categories')
+        axios.get('/api/categories'),
+        axios.get('/api/fixed-expenses')
       ]);
 
       setSummary(summaryRes.data);
       setCategories(categoriesRes.data.categories);
+      setFixedExpenses(fixedExpensesRes.data.expenses);
     } catch (error) {
       console.error('Failed to fetch budget data:', error);
       toast.error('Failed to load budget data');
@@ -121,6 +127,16 @@ const BudgetPlanning = () => {
     fetchBudgetData();
   };
 
+  const handleWizardComplete = () => {
+    setShowBudgetWizard(false);
+    fetchBudgetData();
+    toast.success('Budget wizard completed successfully!');
+  };
+
+  const handleWizardCancel = () => {
+    setShowBudgetWizard(false);
+  };
+
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-IN', {
       style: 'currency',
@@ -134,8 +150,23 @@ const BudgetPlanning = () => {
     return <LoadingSpinner />;
   }
 
+  // Show Budget Wizard if requested
+  if (showBudgetWizard) {
+    return (
+      <BudgetWizard 
+        onComplete={handleWizardComplete}
+        onCancel={handleWizardCancel}
+      />
+    );
+  }
+
   const hasCategories = categories.length > 0;
+  const hasFixedExpenses = fixedExpenses.length > 0;
   const isOverAllocated = summary?.totalPercentage > 100 || summary?.availableBalance < 0;
+
+  // Calculate totals
+  const totalFixedExpenses = fixedExpenses.reduce((sum, exp) => sum + parseFloat(exp.amount || 0), 0);
+  const remainingAfterFixed = (user?.monthlySalary || 0) - totalFixedExpenses;
 
   return (
     <div className="budget-planning">
@@ -143,7 +174,7 @@ const BudgetPlanning = () => {
         <div>
           <h1 className="budget-title">Budget Planning</h1>
           <p className="budget-subtitle">
-            Manage your spending categories and allocations
+            Manage your fixed and variable expenses with monthly income of {formatCurrency(user?.monthlySalary || 0)}
           </p>
         </div>
       </div>
@@ -152,11 +183,31 @@ const BudgetPlanning = () => {
       <div className="summary-cards">
         <div className="summary-card">
           <div className="summary-icon">
+            <FiDollarSign />
+          </div>
+          <div className="summary-content">
+            <div className="summary-value">{formatCurrency(user?.monthlySalary || 0)}</div>
+            <div className="summary-label">Monthly Income</div>
+          </div>
+        </div>
+
+        <div className="summary-card">
+          <div className="summary-icon">
+            <FiLock />
+          </div>
+          <div className="summary-content">
+            <div className="summary-value">{formatCurrency(totalFixedExpenses)}</div>
+            <div className="summary-label">Fixed Expenses</div>
+          </div>
+        </div>
+
+        <div className="summary-card">
+          <div className="summary-icon">
             <FiTarget />
           </div>
           <div className="summary-content">
             <div className="summary-value">{summary?.totalCategories || 0}</div>
-            <div className="summary-label">Total Categories</div>
+            <div className="summary-label">Variable Categories</div>
           </div>
         </div>
 
@@ -165,44 +216,29 @@ const BudgetPlanning = () => {
             <FiPercent />
           </div>
           <div className="summary-content">
-            <div className={`summary-value ${summary?.totalPercentage > 100 ? 'over-allocated' : ''}`}>
-              {summary?.totalPercentage?.toFixed(1) || 0}%
+            <div className={`summary-value ${remainingAfterFixed < 0 ? 'negative' : ''}`}>
+              {formatCurrency(remainingAfterFixed)}
             </div>
-            <div className="summary-label">Percentage Allocated</div>
-          </div>
-        </div>
-
-        <div className="summary-card">
-          <div className="summary-icon">
-            <FiDollarSign />
-          </div>
-          <div className="summary-content">
-            <div className="summary-value">
-              {formatCurrency(summary?.totalAllocated || 0)}
-            </div>
-            <div className="summary-label">Total Allocated</div>
-          </div>
-        </div>
-
-        <div className="summary-card">
-          <div className="summary-icon">
-            <FiTarget />
-          </div>
-          <div className="summary-content">
-            <div className={`summary-value ${summary?.availableBalance < 0 ? 'negative' : ''}`}>
-              {formatCurrency(summary?.availableBalance || 0)}
-            </div>
-            <div className="summary-label">Available Balance</div>
+            <div className="summary-label">Available for Variables</div>
           </div>
         </div>
       </div>
 
       {/* Warnings */}
+      {remainingAfterFixed < 0 && (
+        <div className="alert alert-warning">
+          <span>
+            ⚠️ Warning: Your fixed expenses exceed your monthly income. 
+            Please reduce fixed expenses or increase your salary.
+          </span>
+        </div>
+      )}
+
       {isOverAllocated && (
         <div className="alert alert-warning">
           <span>
-            ⚠️ Warning: Your allocations exceed your monthly salary. 
-            Please adjust your categories or increase your salary.
+            ⚠️ Warning: Your variable category allocations exceed available balance. 
+            Please adjust your categories.
           </span>
         </div>
       )}
@@ -211,6 +247,14 @@ const BudgetPlanning = () => {
       <div className="budget-actions">
         <button
           className="btn btn-primary"
+          onClick={() => setShowBudgetWizard(true)}
+        >
+          <FiTarget size={16} />
+          Start Budget Wizard
+        </button>
+
+        <button
+          className="btn btn-secondary"
           onClick={handleCreateDefaultPlan}
           disabled={actionLoading === 'default'}
         >
@@ -240,14 +284,60 @@ const BudgetPlanning = () => {
           onClick={() => setShowCategoryEditor(true)}
         >
           <FiPlus size={16} />
-          Add Category
+          Add Variable Category
         </button>
       </div>
 
-      {/* Categories List */}
+      {/* Fixed Expenses Section */}
+      {hasFixedExpenses && (
+        <div className="categories-section">
+          <h2 className="section-title">
+            <FiLock size={20} />
+            Fixed Expenses (Committed)
+          </h2>
+          <div className="categories-list">
+            {fixedExpenses.map(expense => (
+              <div key={expense.id} className="category-item fixed-expense">
+                <div className="category-main">
+                  <div className="category-info">
+                    <div className="category-color fixed-expense-color" />
+                    <div className="category-details">
+                      <h3 className="category-name">{expense.category_name}</h3>
+                      <div className="category-allocation">
+                        <span className="allocation-badge fixed">
+                          Fixed Monthly
+                        </span>
+                      </div>
+                      {expense.description && (
+                        <div className="category-description">{expense.description}</div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="category-balance">
+                    <div className="balance-amount">
+                      {formatCurrency(expense.amount)}
+                    </div>
+                    <div className="balance-label">Monthly</div>
+                  </div>
+
+                  <div className="category-status">
+                    <span className="status-badge committed">Committed</span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Variable Categories Section */}
       {hasCategories ? (
         <div className="categories-section">
-          <h2 className="section-title">Budget Categories</h2>
+          <h2 className="section-title">
+            <FiTarget size={20} />
+            Variable Expense Categories
+          </h2>
           <div className="categories-list">
             {categories.map(category => (
               <div key={category.id} className="category-item">
@@ -309,13 +399,20 @@ const BudgetPlanning = () => {
           <div className="empty-icon">
             <FiTarget size={64} />
           </div>
-          <h3 className="empty-title">No budget categories yet</h3>
+          <h3 className="empty-title">No variable categories yet</h3>
           <p className="empty-description">
-            Create your first budget category to start managing your finances
+            Create variable expense categories from your remaining budget after fixed expenses
           </p>
           <div className="empty-actions">
             <button
               className="btn btn-primary btn-lg"
+              onClick={() => setShowBudgetWizard(true)}
+            >
+              <FiTarget size={20} />
+              Start Budget Wizard
+            </button>
+            <button
+              className="btn btn-secondary btn-lg"
               onClick={handleCreateDefaultPlan}
               disabled={!user?.monthlySalary}
             >
@@ -345,7 +442,7 @@ const BudgetPlanning = () => {
             setShowCategoryEditor(false);
             setEditingCategory(null);
           }}
-          monthlySalary={user?.monthlySalary || 0}
+          monthlySalary={remainingAfterFixed} // Pass remaining budget after fixed expenses
         />
       )}
     </div>

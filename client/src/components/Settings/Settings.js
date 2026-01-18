@@ -3,12 +3,14 @@ import { toast } from 'react-toastify';
 import { FiMoon, FiSun, FiMonitor, FiUser, FiLock, FiLogOut } from 'react-icons/fi';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
+import ProfileEditModal from './ProfileEditModal';
 import './Settings.css';
 
 const Settings = () => {
   const { user, logout } = useAuth();
   const { theme, changeTheme } = useTheme();
   const [activeSection, setActiveSection] = useState('profile');
+  const [showProfileEditModal, setShowProfileEditModal] = useState(false);
 
   const handleThemeChange = (newTheme) => {
     changeTheme(newTheme);
@@ -19,6 +21,11 @@ const Settings = () => {
     if (window.confirm('Are you sure you want to logout?')) {
       logout();
     }
+  };
+
+  const handleProfileUpdate = (updatedUser) => {
+    // The user context is already updated by the modal
+    toast.success('Profile updated successfully');
   };
 
   const themeOptions = [
@@ -104,7 +111,7 @@ const Settings = () => {
 
                 <div className="setting-item">
                   <div className="setting-label">Monthly Income</div>
-                  <div className="setting-value">₹{user?.monthlyIncome?.toFixed(2) || '0.00'}</div>
+                  <div className="setting-value">₹{user?.monthlySalary?.toFixed(2) || '0.00'}</div>
                 </div>
 
                 <div className="setting-item">
@@ -114,7 +121,10 @@ const Settings = () => {
               </div>
 
               <div className="panel-actions">
-                <button className="btn btn-secondary">
+                <button 
+                  className="btn btn-secondary"
+                  onClick={() => setShowProfileEditModal(true)}
+                >
                   Edit Profile
                 </button>
               </div>
@@ -228,6 +238,14 @@ const Settings = () => {
           )}
         </div>
       </div>
+
+      {/* Profile Edit Modal */}
+      {showProfileEditModal && (
+        <ProfileEditModal
+          onClose={() => setShowProfileEditModal(false)}
+          onSuccess={handleProfileUpdate}
+        />
+      )}
     </div>
   );
 };

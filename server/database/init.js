@@ -61,10 +61,12 @@ const createTables = () => {
         category_id INTEGER NOT NULL,
         amount DECIMAL(10,2) NOT NULL,
         description TEXT,
+        transaction_date DATETIME DEFAULT CURRENT_TIMESTAMP,
         status TEXT DEFAULT 'user-confirmed',
         payment_method TEXT DEFAULT 'UPI',
         upi_transaction_id TEXT,
         upi_app TEXT,
+        transaction_ref TEXT,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
@@ -110,8 +112,130 @@ const createTables = () => {
         completed++;
         if (completed === queries.length) {
           console.log('All database tables created successfully');
-          resolve();
+          // Run migrations after table creation
+          runMigrations().then(resolve).catch(reject);
         }
+      });
+    });
+  });
+};
+
+const runMigrations = () => {
+  return new Promise((resolve, reject) => {
+    // Check existing columns in transactions table
+    db.all(`PRAGMA table_info(transactions)`, (err, columns) => {
+      if (err) {
+        console.error('Error getting column info:', err);
+        return reject(err);
+      }
+      
+      const hasTransactionRef = columns.some(col => col.name === 'transaction_ref');
+      const hasTransactionDate = columns.some(col => col.name === 'transaction_date');
+      
+      let migrationsNeeded = [];
+      
+      if (!hasTransactionRef) {
+        migrationsNeeded.push({
+          name: 'transaction_ref',
+          sql: 'ALTER TABLE transactions ADD COLUMN transaction_ref TEXT'
+        });
+      }
+      
+      if (!hasTransactionDate) {
+        migrationsNeeded.push({
+          name: 'transaction_date',
+          sql: 'ALTER TABLE transactions ADD COLUMN transaction_date DATETIME'
+        });
+      }
+      
+      // DEPRECATED: Income categories table (kept for backward compatibility)
+      // Note: Income sources have been removed from the app. Use single monthly salary instead.
+      db.get(`SELECT name FROM sqlite_master WHERE type='table' AND name='income_categories'`, (err, table) => {
+        if (err) {
+          console.error('Error checking income_categories table:', err);
+          return reject(err);
+        }
+        
+        if (!table) {
+          migrationsNeeded.push({
+            name: 'income_categories_table',
+            sql: `CREATE TABLE income_categories (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              user_id INTEGER NOT NULL,
+              category_name TEXT NOT NULL,
+              amount DECIMAL(10,2) NOT NULL,
+              is_fixed BOOLEAN DEFAULT FALSE,
+              created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+              updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+              FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+            )`
+          });
+        }
+        
+        // Check for fixed expenses table
+        db.get(`SELECT name FROM sqlite_master WHERE type='table' AND name='fixed_expenses'`, (err, fixedTable) => {
+          if (err) {
+            console.error('Error checking fixed_expenses table:', err);
+            return reject(err);
+          }
+          
+          if (!fixedTable) {
+            migrationsNeeded.push({
+              name: 'fixed_expenses_table',
+              sql: `CREATE TABLE fixed_expenses (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                category_name TEXT NOT NULL,
+                amount DECIMAL(10,2) NOT NULL,
+                description TEXT,
+                is_active BOOLEAN DEFAULT TRUE,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+              )`
+            });
+          }
+          
+          if (migrationsNeeded.length === 0) {
+            console.log('Database migrations completed - all columns exist');
+            return resolve();
+          }
+          
+          // Run migrations sequentially
+          let completed = 0;
+          migrationsNeeded.forEach((migration) => {
+            console.log(`Running migration: ${migration.name}...`);
+            db.run(migration.sql, (err) => {
+              if (err) {
+                console.error(`Error running migration ${migration.name}:`, err);
+                return reject(err);
+              }
+              console.log(`Successfully completed migration: ${migration.name}`);
+              
+              // If we just added transaction_date, populate it with created_at values
+              if (migration.name === 'transaction_date') {
+                db.run(`UPDATE transactions SET transaction_date = created_at WHERE transaction_date IS NULL`, (err) => {
+                  if (err) {
+                    console.error('Error populating transaction_date column:', err);
+                    return reject(err);
+                  }
+                  console.log('Successfully populated transaction_date column with created_at values');
+                  completed++;
+                  if (completed === migrationsNeeded.length) {
+                    console.log('All database migrations completed successfully');
+                    resolve();
+                  }
+                });
+              } else {
+                completed++;
+                if (completed === migrationsNeeded.length) {
+                  console.log('All database migrations completed successfully');
+                  resolve();
+                }
+              }
+            });
+          });
+        });
       });
     });
   });

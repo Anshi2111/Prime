@@ -1,0 +1,409 @@
+/* Expense Pie Chart Styles */
+.expense-pie-chart {
+  background: var(--bg-primary, #FFFFFF);
+  border-radius: 12px;
+  padding: 24px;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  border: 1px solid var(--border-color, #E5E7EB);
+  transition: all 0.3s ease;
+}
+
+.expense-pie-chart:hover {
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+}
+
+/* Header Section */
+.chart-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border-color, #E5E7EB);
+}
+
+.chart-title-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chart-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-primary, #111827);
+  margin: 0;
+}
+
+.chart-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.total-amount {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-secondary, #6B7280);
+  padding: 4px 8px;
+  background: var(--bg-secondary, #F9FAFB);
+  border-radius: 6px;
+}
+
+/* Controls Section */
+.chart-controls {
+  margin-bottom: 24px;
+}
+
+.main-toggles {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.toggle-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: var(--bg-secondary, #F9FAFB);
+  color: var(--text-secondary, #6B7280);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  min-height: 48px;
+  flex: 1;
+  min-width: 200px;
+}
+
+.toggle-btn:hover {
+  background: var(--bg-tertiary, #F3F4F6);
+  transform: translateY(-1px);
+}
+
+.toggle-btn.active {
+  background: linear-gradient(135deg, #3B82F6 0%, #1D4ED8 100%);
+  color: white;
+  border-color: #2563EB;
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+}
+
+.toggle-btn.inactive {
+  background: var(--bg-secondary, #F9FAFB);
+  color: var(--text-tertiary, #9CA3AF);
+  border-color: var(--border-color, #E5E7EB);
+}
+
+.toggle-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.toggle-amount {
+  margin-left: auto;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+/* Individual Toggles */
+.individual-toggles {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-color, #E5E7EB);
+}
+
+.toggles-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary, #111827);
+  margin: 0 0 16px 0;
+}
+
+.category-group {
+  margin-bottom: 16px;
+}
+
+.group-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-secondary, #6B7280);
+  margin: 0 0 8px 0;
+}
+
+.toggle-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 8px;
+}
+
+.mini-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-color, #E5E7EB);
+  border-radius: 6px;
+  background: var(--bg-primary, #FFFFFF);
+  color: var(--text-secondary, #6B7280);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.mini-toggle:hover {
+  background: var(--bg-secondary, #F9FAFB);
+  border-color: var(--primary-color, #3B82F6);
+}
+
+.mini-toggle.active {
+  background: rgba(59, 130, 246, 0.1);
+  border-color: var(--primary-color, #3B82F6);
+  color: var(--primary-color, #3B82F6);
+}
+
+.mini-toggle.inactive {
+  background: var(--bg-secondary, #F9FAFB);
+  color: var(--text-tertiary, #9CA3AF);
+  border-color: var(--border-color, #E5E7EB);
+}
+
+.category-name {
+  flex: 1;
+  text-align: left;
+  font-weight: 500;
+}
+
+.category-amount {
+  font-size: 11px;
+  font-weight: 600;
+  margin-left: auto;
+}
+
+/* Custom Tooltip Styles */
+.custom-tooltip {
+  background: rgba(0, 0, 0, 0.9);
+  border: 1px solid #374151;
+  border-radius: 8px;
+  padding: 12px;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+}
+
+.tooltip-label {
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 4px 0;
+}
+
+.tooltip-value {
+  color: #D1D5DB;
+  font-size: 13px;
+  margin: 0;
+  font-weight: 500;
+}
+
+/* Chart Container */
+.chart-container {
+  margin-bottom: 24px;
+}
+
+.chart-wrapper {
+  position: relative;
+  height: 400px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Chart Statistics */
+.chart-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 16px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-color, #E5E7EB);
+}
+
+.stat-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px;
+  background: var(--bg-secondary, #F9FAFB);
+  border-radius: 8px;
+  transition: all 0.2s ease;
+}
+
+.stat-item:hover {
+  background: var(--bg-tertiary, #F3F4F6);
+}
+
+.stat-item.total {
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.1) 0%, rgba(29, 78, 216, 0.1) 100%);
+  border: 1px solid rgba(59, 130, 246, 0.2);
+}
+
+.stat-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary, #6B7280);
+  text-align: center;
+}
+
+.stat-value {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary, #111827);
+  text-align: center;
+}
+
+.stat-value.active {
+  color: var(--primary-color, #3B82F6);
+}
+
+.stat-value.inactive {
+  color: var(--text-tertiary, #9CA3AF);
+}
+
+.stat-item.total .stat-value {
+  color: var(--primary-color, #3B82F6);
+  font-size: 18px;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .expense-pie-chart {
+    padding: 16px;
+  }
+  
+  .chart-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  
+  .main-toggles {
+    flex-direction: column;
+  }
+  
+  .toggle-btn {
+    min-width: unset;
+    width: 100%;
+  }
+  
+  .chart-wrapper {
+    height: 300px;
+  }
+  
+  .toggle-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .chart-stats {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .expense-pie-chart {
+    padding: 12px;
+  }
+  
+  .chart-title {
+    font-size: 16px;
+  }
+  
+  .chart-wrapper {
+    height: 250px;
+  }
+  
+  .toggle-btn {
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+  
+  .mini-toggle {
+    padding: 6px 8px;
+    font-size: 11px;
+  }
+}
+
+/* Animation Classes */
+.chart-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 400px;
+  color: var(--text-secondary, #6B7280);
+}
+
+.chart-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 400px;
+  color: var(--danger-color, #EF4444);
+  text-align: center;
+}
+
+.chart-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 400px;
+  color: var(--text-tertiary, #9CA3AF);
+  text-align: center;
+}
+
+/* Dark Mode Support */
+@media (prefers-color-scheme: dark) {
+  .expense-pie-chart {
+    --bg-primary: #1F2937;
+    --bg-secondary: #374151;
+    --bg-tertiary: #4B5563;
+    --text-primary: #F9FAFB;
+    --text-secondary: #D1D5DB;
+    --text-tertiary: #9CA3AF;
+    --border-color: #4B5563;
+    --primary-color: #60A5FA;
+    --danger-color: #F87171;
+  }
+}
+
+/* Custom Scrollbar for Individual Toggles */
+.individual-toggles {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.individual-toggles::-webkit-scrollbar {
+  width: 6px;
+}
+
+.individual-toggles::-webkit-scrollbar-track {
+  background: var(--bg-secondary, #F9FAFB);
+  border-radius: 3px;
+}
+
+.individual-toggles::-webkit-scrollbar-thumb {
+  background: var(--border-color, #E5E7EB);
+  border-radius: 3px;
+}
+
+.individual-toggles::-webkit-scrollbar-thumb:hover {
+  background: var(--text-tertiary, #9CA3AF);
+}

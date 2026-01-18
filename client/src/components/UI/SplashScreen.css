@@ -38,16 +38,15 @@
 }
 
 .logo-icon-large {
-  width: 120px;
-  height: 120px;
-  border-radius: 1.5rem;
-  background: linear-gradient(135deg, var(--primary-color), var(--primary-color-dark));
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #F8FAFC;
-  box-shadow: var(--neon-glow-strong);
   animation: logoFloat 3s ease-in-out infinite;
+}
+
+.logo-icon-large img {
+  filter: drop-shadow(0 0 20px rgba(139, 195, 74, 0.4));
+  animation: logoGlow 2s ease-in-out infinite alternate;
 }
 
 .splash-title {
@@ -261,5 +260,13 @@
   .logo-icon-large svg {
     width: 36px;
     height: 36px;
+  }
+}
+@keyframes logoGlow {
+  0% {
+    filter: drop-shadow(0 0 20px rgba(139, 195, 74, 0.4));
+  }
+  100% {
+    filter: drop-shadow(0 0 30px rgba(139, 195, 74, 0.7));
   }
 }

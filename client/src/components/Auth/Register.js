@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FiEye, FiEyeOff } from 'react-icons/fi';
 import { useAuth } from '../../contexts/AuthContext';
-import GoogleSignIn from './GoogleSignIn';
 import LoadingSpinner from '../UI/LoadingSpinner';
 import './Auth.css';
 
@@ -83,15 +82,6 @@ const Register = () => {
     }
   };
 
-  const handleGoogleSuccess = (data) => {
-    console.log('Google sign-up success:', data);
-  };
-
-  const handleGoogleError = (error) => {
-    console.error('Google sign-up error:', error);
-    setErrors({ general: error });
-  };
-
   if (loading) {
     return <LoadingSpinner />;
   }
@@ -100,26 +90,17 @@ const Register = () => {
     <div className="auth-container">
       <div className="auth-card">
         <div className="auth-header">
+          <div className="auth-logo">
+            <img src="/logo-icon.svg" alt="SmartKharch" width="48" height="48" />
+          </div>
           <h1 className="auth-title">Create Account</h1>
           <p className="auth-subtitle">Join SmartKharch to manage your finances</p>
-          <p className="auth-tagline">"Pehle frustrate hona hai, phir baad mein problem nahi"</p>
+          <p className="auth-tagline">"Pehle pata chale, baad mein problem nahi"</p>
         </div>
 
         <div className="auth-form-container">
-          {/* Google Sign-In */}
-          <div className="google-signin-section">
-            <GoogleSignIn 
-              onSuccess={handleGoogleSuccess}
-              onError={handleGoogleError}
-              text="Sign up with Google"
-            />
-          </div>
-
-          <div className="auth-divider">
-            <span>or</span>
-          </div>
-
-          <form onSubmit={handleSubmit} className="auth-form">
+          <form onSubmit={handleSubmit}>
+          <div className="auth-form">
           {errors.general && (
             <div className="form-error mb-4">
               {errors.general}
@@ -232,6 +213,7 @@ const Register = () => {
           >
             {loading ? 'Creating Account...' : 'Create Account'}
           </button>
+          </div>
         </form>
         </div>
 

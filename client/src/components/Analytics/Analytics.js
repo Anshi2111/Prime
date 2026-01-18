@@ -1,15 +1,17 @@
-import React, { useState, useEffect } from 'react';
-import axios from 'axios';
-import { toast } from 'react-toastify';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   FiTrendingUp, 
-  FiTrendingDown, 
   FiBarChart2, 
   FiPieChart,
   FiCalendar,
   FiAlertTriangle,
   FiCheckCircle,
-  FiInfo
+  FiInfo,
+  FiToggleLeft,
+  FiToggleRight,
+  FiDollarSign,
+  FiTarget,
+  FiClock
 } from 'react-icons/fi';
 import {
   PieChart,
@@ -17,8 +19,6 @@ import {
   Cell,
   BarChart,
   Bar,
-  LineChart,
-  Line,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -26,503 +26,663 @@ import {
   Legend,
   ResponsiveContainer
 } from 'recharts';
-import { format, subDays, subWeeks, subMonths, startOfWeek, startOfMonth, startOfYear } from 'date-fns';
 import { useAuth } from '../../contexts/AuthContext';
+import { useFinance } from '../../contexts/FinanceContext';
 import LoadingSpinner from '../UI/LoadingSpinner';
 import IncomeRequired from '../UI/IncomeRequired';
 import './Analytics.css';
 
+// Enhanced color palette for categories
+const CATEGORY_COLORS = [
+  '#FF6B6B', // Coral Red
+  '#4ECDC4', // Turquoise
+  '#45B7D1', // Sky Blue
+  '#96CEB4', // Mint Green
+  '#FFEAA7', // Warm Yellow
+  '#DDA0DD', // Plum
+  '#98D8C8', // Seafoam
+  '#F7DC6F', // Golden Yellow
+  '#BB8FCE', // Lavender
+  '#85C1E9', // Light Blue
+  '#F8C471', // Peach
+  '#82E0AA', // Light Green
+  '#F1948A', // Salmon
+  '#AED6F1', // Powder Blue
+  '#D7BDE2', // Light Purple
+  '#A9DFBF', // Pale Green
+  '#F9E79F', // Cream Yellow
+  '#D5A6BD', // Dusty Rose
+  '#7FB3D3', // Steel Blue
+  '#C39BD3'  // Orchid
+];
+
+// Function to get enhanced color for category
+const getCategoryColor = (category, index) => {
+  // Use category's existing color if it's a good one, otherwise assign from palette
+  if (category.color && category.color !== '#354A21') {
+    return category.color;
+  }
+  return CATEGORY_COLORS[index % CATEGORY_COLORS.length];
+};
+
 const Analytics = () => {
   const { user } = useAuth();
-  const [analytics, setAnalytics] = useState(null);
-  const [transactions, setTransactions] = useState([]);
-  const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { 
+    monthlyIncome,
+    categories,
+    fixedExpenses,
+    transactions,
+    loading,
+    getAnalyticsData
+  } = useFinance();
+  
   const [selectedPeriod, setSelectedPeriod] = useState('monthly'); // weekly, monthly, yearly
   const [insights, setInsights] = useState([]);
+  const [includeFixedIncome, setIncludeFixedIncome] = useState(true);
+  const [showFixedCategories, setShowFixedCategories] = useState(true);
 
-  useEffect(() => {
-    if (user?.monthlySalary > 0) {
-      fetchAnalyticsData();
-    } else {
-      setLoading(false);
+  const generateInsights = useCallback((categorySpending, transactions) => {
+    const insights = [];
+    
+    // Check for overspending
+    const overspentCategories = categorySpending.filter(cat => cat.isOverspent);
+    if (overspentCategories.length > 0) {
+      insights.push({
+        type: 'warning',
+        title: 'Budget Exceeded',
+        message: `You've exceeded your budget in ${overspentCategories.length} ${overspentCategories.length === 1 ? 'category' : 'categories'}: ${overspentCategories.map(cat => cat.name).join(', ')}.`,
+        icon: FiAlertTriangle
+      });
     }
-  }, [user, selectedPeriod]);
+    
+    // Check for good spending habits
+    const wellManagedCategories = categorySpending.filter(cat => 
+      cat.utilization > 0 && cat.utilization <= 80 && !cat.isOverspent
+    );
+    if (wellManagedCategories.length > 0) {
+      insights.push({
+        type: 'success',
+        title: 'Good Budget Management',
+        message: `You're managing ${wellManagedCategories.length} ${wellManagedCategories.length === 1 ? 'category' : 'categories'} well within budget.`,
+        icon: FiCheckCircle
+      });
+    }
+    
+    // Spending trend analysis
+    if (transactions.length > 0) {
+      const avgTransaction = transactions.reduce((sum, txn) => sum + txn.amount, 0) / transactions.length;
+      const highValueTxns = transactions.filter(txn => txn.amount > avgTransaction * 2);
+      
+      if (highValueTxns.length > 0) {
+        insights.push({
+          type: 'info',
+          title: 'High-Value Transactions',
+          message: `You have ${highValueTxns.length} transactions above ₹${(avgTransaction * 2).toFixed(0)}. Consider reviewing these expenses.`,
+          icon: FiInfo
+        });
+      }
+    }
+    
+    return insights;
+  }, []);
+
+  // Generate analytics data from finance context with enhanced colors
+  const analyticsData = React.useMemo(() => {
+    if (!monthlyIncome || monthlyIncome <= 0 || categories.length === 0) {
+      return null;
+    }
+
+    try {
+      // Get analytics data using the single source of truth
+      const data = getAnalyticsData(selectedPeriod);
+      
+      // Enhance category analytics with better colors
+      if (data && data.categoryAnalytics) {
+        data.categoryAnalytics = data.categoryAnalytics.map((category, index) => ({
+          ...category,
+          color: getCategoryColor(category, index)
+        }));
+        
+        // Also enhance fixed and variable analytics
+        if (data.fixedAnalytics) {
+          data.fixedAnalytics = data.fixedAnalytics.map((category, index) => ({
+            ...category,
+            color: '#EF4444' // Red for fixed expenses
+          }));
+        }
+        
+        if (data.variableAnalytics) {
+          data.variableAnalytics = data.variableAnalytics.map((category, index) => ({
+            ...category,
+            color: getCategoryColor(category, index)
+          }));
+        }
+      }
+      
+      return data;
+    } catch (error) {
+      console.error('Failed to generate analytics:', error);
+      return null;
+    }
+  }, [monthlyIncome, categories, transactions, selectedPeriod, getAnalyticsData]);
+
+  // Generate insights
+  useEffect(() => {
+    if (analyticsData && analyticsData.categoryAnalytics) {
+      const generatedInsights = generateInsights(analyticsData.categoryAnalytics, analyticsData.transactions);
+      setInsights(generatedInsights);
+    }
+  }, [analyticsData, generateInsights]);
+
+  // Generate income breakdown data from finance context with enhanced colors
+  const incomeBreakdown = React.useMemo(() => {
+    if (!monthlyIncome || monthlyIncome <= 0) {
+      return {
+        pieChartData: [],
+        summary: {
+          totalIncome: 0,
+          monthlySalary: 0,
+          fixedExpenses: 0,
+          variableExpenses: 0,
+          totalExpenses: 0,
+          savings: 0,
+          includeFixedExpenses: includeFixedIncome
+        }
+      };
+    }
+
+    const totalFixedExpenses = includeFixedIncome ? fixedExpenses.reduce((sum, exp) => sum + exp.allocatedAmount, 0) : 0;
+    const totalVariableSpent = categories.reduce((sum, cat) => sum + cat.spentAmount, 0);
+    const totalExpenses = totalFixedExpenses + totalVariableSpent;
+    const savings = monthlyIncome - totalExpenses;
+
+    // Create enhanced pie chart data with better colors - only show what's included
+    const pieChartData = [];
+    
+    if (includeFixedIncome && totalFixedExpenses > 0) {
+      pieChartData.push({
+        name: 'Fixed Expenses',
+        value: totalFixedExpenses,
+        fill: '#EF4444' // Red for fixed
+      });
+    }
+    
+    if (totalVariableSpent > 0) {
+      pieChartData.push({
+        name: 'Variable Expenses',
+        value: totalVariableSpent,
+        fill: '#3B82F6' // Blue for variable
+      });
+    }
+    
+    if (savings > 0) {
+      pieChartData.push({
+        name: 'Savings',
+        value: savings,
+        fill: '#10B981' // Green for savings
+      });
+    }
+
+    return {
+      pieChartData,
+      summary: {
+        totalIncome: monthlyIncome,
+        monthlySalary: monthlyIncome,
+        fixedExpenses: totalFixedExpenses,
+        variableExpenses: totalVariableSpent,
+        totalExpenses,
+        savings,
+        includeFixedExpenses: includeFixedIncome
+      }
+    };
+  }, [monthlyIncome, fixedExpenses, categories, includeFixedIncome]);
 
   // Check if user has set monthly income
   if (!loading && (!user?.monthlySalary || user.monthlySalary <= 0)) {
     return <IncomeRequired />;
   }
 
-  const fetchAnalyticsData = async () => {
-    try {
-      setLoading(true);
-      const [categoriesRes, transactionsRes] = await Promise.all([
-        axios.get('/api/categories'),
-        axios.get(`/api/transactions?period=${selectedPeriod}&limit=1000`)
-      ]);
-
-      setCategories(categoriesRes.data.categories);
-      setTransactions(transactionsRes.data.transactions);
-      
-      // Generate analytics and insights
-      generateAnalytics(categoriesRes.data.categories, transactionsRes.data.transactions);
-    } catch (error) {
-      console.error('Failed to fetch analytics data:', error);
-      toast.error('Failed to load analytics data');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const generateAnalytics = (cats, txns) => {
-    const now = new Date();
-    let periodStart;
-    
-    switch (selectedPeriod) {
-      case 'weekly':
-        periodStart = startOfWeek(subWeeks(now, 4));
-        break;
-      case 'yearly':
-        periodStart = startOfYear(subMonths(now, 12));
-        break;
-      default: // monthly
-        periodStart = startOfMonth(subMonths(now, 6));
-    }
-
-    // Filter transactions for the selected period
-    const periodTransactions = txns.filter(txn => 
-      new Date(txn.created_at) >= periodStart && txn.status === 'user-confirmed'
-    );
-
-    // Calculate spending by category
-    const categorySpending = cats.map(category => {
-      const categoryTxns = periodTransactions.filter(txn => txn.category_id === category.id);
-      const totalSpent = categoryTxns.reduce((sum, txn) => sum + txn.amount, 0);
-      const budgetAmount = category.allocation_type === 'percentage' 
-        ? (user.monthlySalary * category.allocation_percentage) / 100
-        : category.fixed_amount;
-      
-      return {
-        id: category.id,
-        name: category.name,
-        color: category.color,
-        spent: totalSpent,
-        budget: budgetAmount,
-        percentage: budgetAmount > 0 ? (totalSpent / budgetAmount) * 100 : 0,
-        isOverspent: totalSpent > budgetAmount,
-        transactions: categoryTxns.length
-      };
-    });
-
-    // Generate spending trend data
-    const trendData = generateTrendData(periodTransactions, selectedPeriod);
-    
-    // Generate insights
-    const generatedInsights = generateInsights(categorySpending, periodTransactions);
-
-    setAnalytics({
-      categorySpending,
-      trendData,
-      totalSpent: periodTransactions.reduce((sum, txn) => sum + txn.amount, 0),
-      totalTransactions: periodTransactions.length,
-      averageTransaction: periodTransactions.length > 0 
-        ? periodTransactions.reduce((sum, txn) => sum + txn.amount, 0) / periodTransactions.length 
-        : 0
-    });
-
-    setInsights(generatedInsights);
-  };
-
-  const generateTrendData = (txns, period) => {
-    const now = new Date();
-    const data = [];
-    
-    if (period === 'weekly') {
-      // Last 8 weeks
-      for (let i = 7; i >= 0; i--) {
-        const weekStart = startOfWeek(subWeeks(now, i));
-        const weekEnd = new Date(weekStart);
-        weekEnd.setDate(weekEnd.getDate() + 6);
-        
-        const weekTxns = txns.filter(txn => {
-          const txnDate = new Date(txn.created_at);
-          return txnDate >= weekStart && txnDate <= weekEnd;
-        });
-        
-        data.push({
-          period: format(weekStart, 'MMM dd'),
-          spending: weekTxns.reduce((sum, txn) => sum + txn.amount, 0),
-          transactions: weekTxns.length
-        });
-      }
-    } else if (period === 'yearly') {
-      // Last 12 months
-      for (let i = 11; i >= 0; i--) {
-        const monthStart = startOfMonth(subMonths(now, i));
-        const monthEnd = new Date(monthStart);
-        monthEnd.setMonth(monthEnd.getMonth() + 1);
-        monthEnd.setDate(0);
-        
-        const monthTxns = txns.filter(txn => {
-          const txnDate = new Date(txn.created_at);
-          return txnDate >= monthStart && txnDate <= monthEnd;
-        });
-        
-        data.push({
-          period: format(monthStart, 'MMM yyyy'),
-          spending: monthTxns.reduce((sum, txn) => sum + txn.amount, 0),
-          transactions: monthTxns.length
-        });
-      }
-    } else {
-      // Last 6 months (default)
-      for (let i = 5; i >= 0; i--) {
-        const monthStart = startOfMonth(subMonths(now, i));
-        const monthEnd = new Date(monthStart);
-        monthEnd.setMonth(monthEnd.getMonth() + 1);
-        monthEnd.setDate(0);
-        
-        const monthTxns = txns.filter(txn => {
-          const txnDate = new Date(txn.created_at);
-          return txnDate >= monthStart && txnDate <= monthEnd;
-        });
-        
-        data.push({
-          period: format(monthStart, 'MMM yyyy'),
-          spending: monthTxns.reduce((sum, txn) => sum + txn.amount, 0),
-          transactions: monthTxns.length
-        });
-      }
-    }
-    
-    return data;
-  };
-
-  const generateInsights = (categorySpending, txns) => {
-    const insights = [];
-    
-    // Check for overspending categories
-    const overspentCategories = categorySpending.filter(cat => cat.isOverspent && cat.spent > 0);
-    overspentCategories.forEach(category => {
-      const excess = category.spent - category.budget;
-      insights.push({
-        type: 'warning',
-        icon: FiAlertTriangle,
-        title: `${category.name} Over Budget`,
-        message: `Exceeded budget by ₹${excess.toLocaleString('en-IN')} (${(category.percentage - 100).toFixed(1)}% over)`,
-        suggestion: `Consider reducing ${category.name} expenses or increasing the budget allocation.`
-      });
-    });
-
-    // Check for categories within budget
-    const withinBudgetCategories = categorySpending.filter(cat => !cat.isOverspent && cat.spent > 0);
-    if (withinBudgetCategories.length > 0) {
-      const bestCategory = withinBudgetCategories.reduce((best, cat) => 
-        cat.percentage < best.percentage ? cat : best
-      );
-      insights.push({
-        type: 'success',
-        icon: FiCheckCircle,
-        title: `${bestCategory.name} Well Managed`,
-        message: `Only used ${bestCategory.percentage.toFixed(1)}% of budget (₹${bestCategory.spent.toLocaleString('en-IN')} of ₹${bestCategory.budget.toLocaleString('en-IN')})`,
-        suggestion: `Great job managing your ${bestCategory.name} expenses!`
-      });
-    }
-
-    // Spending trend analysis
-    if (analytics?.trendData && analytics.trendData.length >= 2) {
-      const recent = analytics.trendData[analytics.trendData.length - 1];
-      const previous = analytics.trendData[analytics.trendData.length - 2];
-      const change = recent.spending - previous.spending;
-      const changePercent = previous.spending > 0 ? (change / previous.spending) * 100 : 0;
-
-      if (Math.abs(changePercent) > 10) {
-        insights.push({
-          type: change > 0 ? 'warning' : 'info',
-          icon: change > 0 ? FiTrendingUp : FiTrendingDown,
-          title: `Spending ${change > 0 ? 'Increased' : 'Decreased'}`,
-          message: `${Math.abs(changePercent).toFixed(1)}% ${change > 0 ? 'increase' : 'decrease'} from last period (₹${Math.abs(change).toLocaleString('en-IN')})`,
-          suggestion: change > 0 
-            ? 'Monitor your expenses closely to stay within budget.'
-            : 'Good job reducing your expenses!'
-        });
-      }
-    }
-
-    // No spending categories
-    const noSpendingCategories = categorySpending.filter(cat => cat.spent === 0);
-    if (noSpendingCategories.length > 0) {
-      insights.push({
-        type: 'info',
-        icon: FiInfo,
-        title: 'Unused Categories',
-        message: `${noSpendingCategories.length} categories have no spending: ${noSpendingCategories.map(cat => cat.name).join(', ')}`,
-        suggestion: 'Consider reallocating unused budget to categories you use more frequently.'
-      });
-    }
-
-    return insights;
-  };
-
-  const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0
-    }).format(amount);
-  };
-
-  const CustomTooltip = ({ active, payload, label }) => {
-    if (active && payload && payload.length) {
-      return (
-        <div className="chart-tooltip">
-          <p className="tooltip-label">{label}</p>
-          {payload.map((entry, index) => (
-            <p key={index} className="tooltip-value" style={{ color: entry.color }}>
-              {entry.name}: {formatCurrency(entry.value)}
-            </p>
-          ))}
-        </div>
-      );
-    }
-    return null;
-  };
-
   if (loading) {
-    return <LoadingSpinner />;
+    return <LoadingSpinner message="Loading analytics..." />;
+  }
+
+  if (!analyticsData) {
+    return (
+      <div className="analytics-page">
+        <div className="analytics-header">
+          <h1 className="analytics-title">Analytics</h1>
+          <p className="analytics-subtitle">No data available</p>
+        </div>
+      </div>
+    );
   }
 
   return (
-    <div className="analytics">
+    <div className="analytics-page">
       <div className="analytics-header">
         <div>
           <h1 className="analytics-title">Analytics</h1>
           <p className="analytics-subtitle">
-            Insights into your spending patterns and budget performance
+            Insights into your spending patterns
           </p>
+        </div>
+        
+        <div className="period-selector">
+          <button
+            className={`period-btn ${selectedPeriod === 'weekly' ? 'active' : ''}`}
+            onClick={() => setSelectedPeriod('weekly')}
+          >
+            <FiCalendar size={16} />
+            Weekly
+          </button>
+          <button
+            className={`period-btn ${selectedPeriod === 'monthly' ? 'active' : ''}`}
+            onClick={() => setSelectedPeriod('monthly')}
+          >
+            <FiCalendar size={16} />
+            Monthly
+          </button>
+          <button
+            className={`period-btn ${selectedPeriod === 'yearly' ? 'active' : ''}`}
+            onClick={() => setSelectedPeriod('yearly')}
+          >
+            <FiCalendar size={16} />
+            Yearly
+          </button>
         </div>
       </div>
 
-      {/* Period Toggle */}
-      <div className="period-toggle">
-        <button
-          className={`period-btn ${selectedPeriod === 'weekly' ? 'active' : ''}`}
-          onClick={() => setSelectedPeriod('weekly')}
-        >
-          <FiCalendar size={16} />
-          Weekly
-        </button>
-        <button
-          className={`period-btn ${selectedPeriod === 'monthly' ? 'active' : ''}`}
-          onClick={() => setSelectedPeriod('monthly')}
-        >
-          <FiCalendar size={16} />
-          Monthly
-        </button>
-        <button
-          className={`period-btn ${selectedPeriod === 'yearly' ? 'active' : ''}`}
-          onClick={() => setSelectedPeriod('yearly')}
-        >
-          <FiCalendar size={16} />
-          Yearly
-        </button>
-      </div>
+      {/* Insights */}
+      {insights.length > 0 && (
+        <div className="insights-section">
+          <h2 className="section-title">
+            <FiInfo size={20} />
+            Smart Insights
+          </h2>
+          <div className="insights-grid">
+            {insights.map((insight, index) => (
+              <div key={index} className={`insight-card ${insight.type}`}>
+                <div className="insight-icon">
+                  <insight.icon size={20} />
+                </div>
+                <div className="insight-content">
+                  <h3 className="insight-title">{insight.title}</h3>
+                  <p className="insight-message">{insight.message}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
-      {analytics && (
-        <>
-          {/* Summary Cards */}
-          <div className="analytics-summary">
-            <div className="summary-card">
-              <div className="summary-icon">
-                <FiTrendingUp />
-              </div>
-              <div className="summary-content">
-                <div className="summary-value">{formatCurrency(analytics.totalSpent)}</div>
-                <div className="summary-label">Total Spent</div>
-              </div>
+      {/* Fixed vs Variable Expenses Breakdown */}
+      {incomeBreakdown && incomeBreakdown.summary && (
+        <div className="financial-breakdown-chart">
+          {/* Header */}
+          <div className="chart-header">
+            <div className="header-left">
+              <FiClock size={20} className="header-icon" />
+              <h2 className="chart-title">Fixed vs Variable Expenses Breakdown</h2>
             </div>
-
-            <div className="summary-card">
-              <div className="summary-icon">
-                <FiBarChart2 />
-              </div>
-              <div className="summary-content">
-                <div className="summary-value">{analytics.totalTransactions}</div>
-                <div className="summary-label">Transactions</div>
-              </div>
-            </div>
-
-            <div className="summary-card">
-              <div className="summary-icon">
-                <FiPieChart />
-              </div>
-              <div className="summary-content">
-                <div className="summary-value">{formatCurrency(analytics.averageTransaction)}</div>
-                <div className="summary-label">Avg Transaction</div>
-              </div>
-            </div>
+            <button
+              className={`toggle-button ${includeFixedIncome ? 'active' : 'inactive'}`}
+              onClick={() => setIncludeFixedIncome(!includeFixedIncome)}
+            >
+              {includeFixedIncome ? (
+                <FiToggleRight size={20} />
+              ) : (
+                <FiToggleLeft size={20} />
+              )}
+              Include Fixed Expenses
+            </button>
           </div>
 
-          {/* Charts Section */}
-          <div className="charts-section">
-            {/* Spending Distribution Pie Chart */}
-            <div className="chart-container">
-              <h3 className="chart-title">Spending Distribution by Category</h3>
-              <div className="chart-wrapper">
-                <ResponsiveContainer width="100%" height={300}>
-                  <PieChart>
-                    <Pie
-                      data={analytics.categorySpending.filter(cat => cat.spent > 0)}
-                      cx="50%"
-                      cy="50%"
-                      labelLine={false}
-                      label={({ name, percentage }) => `${name} ${percentage.toFixed(1)}%`}
-                      outerRadius={80}
-                      fill="#8884d8"
-                      dataKey="spent"
-                    >
-                      {analytics.categorySpending.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} />
-                      ))}
-                    </Pie>
-                    <Tooltip formatter={(value) => formatCurrency(value)} />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-
-            {/* Budget vs Actual Bar Chart */}
-            <div className="chart-container">
-              <h3 className="chart-title">Budget vs Actual Spending</h3>
-              <div className="chart-wrapper">
-                <ResponsiveContainer width="100%" height={300}>
-                  <BarChart data={analytics.categorySpending}>
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="name" />
-                    <YAxis tickFormatter={(value) => `₹${(value/1000).toFixed(0)}k`} />
-                    <Tooltip content={<CustomTooltip />} />
-                    <Legend />
-                    <Bar dataKey="budget" fill="#354A21" name="Budget" />
-                    <Bar dataKey="spent" fill="#EF4444" name="Spent" />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-
-            {/* Spending Trend Line Chart */}
-            <div className="chart-container full-width">
-              <h3 className="chart-title">Spending Trend Over Time</h3>
-              <div className="chart-wrapper">
-                <ResponsiveContainer width="100%" height={300}>
-                  <LineChart data={analytics.trendData}>
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="period" />
-                    <YAxis tickFormatter={(value) => `₹${(value/1000).toFixed(0)}k`} />
-                    <Tooltip content={<CustomTooltip />} />
-                    <Legend />
-                    <Line 
-                      type="monotone" 
-                      dataKey="spending" 
-                      stroke="#354A21" 
-                      strokeWidth={3}
-                      name="Spending"
-                      dot={{ fill: '#354A21', strokeWidth: 2, r: 4 }}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          </div>
-
-          {/* Insights Section */}
-          {insights.length > 0 && (
-            <div className="insights-section">
-              <h3 className="section-title">Smart Insights</h3>
-              <div className="insights-list">
-                {insights.map((insight, index) => (
-                  <div key={index} className={`insight-card ${insight.type}`}>
-                    <div className="insight-icon">
-                      <insight.icon size={20} />
-                    </div>
-                    <div className="insight-content">
-                      <h4 className="insight-title">{insight.title}</h4>
-                      <p className="insight-message">{insight.message}</p>
-                      <p className="insight-suggestion">{insight.suggestion}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Category-wise Detailed Analytics */}
-          <div className="category-analytics">
-            <h3 className="section-title">Category Performance</h3>
-            <div className="category-cards">
-              {analytics.categorySpending.map(category => (
-                <div key={category.id} className="category-card">
-                  <div className="category-header">
-                    <div 
-                      className="category-color"
-                      style={{ backgroundColor: category.color }}
-                    />
-                    <div className="category-info">
-                      <h4 className="category-name">{category.name}</h4>
-                      <div className={`category-status ${category.isOverspent ? 'overspent' : 'within-budget'}`}>
-                        {category.isOverspent ? 'Over Budget' : 'Within Budget'}
-                      </div>
-                    </div>
-                  </div>
-                  
-                  <div className="category-metrics">
-                    <div className="metric">
-                      <span className="metric-label">Spent</span>
-                      <span className="metric-value">{formatCurrency(category.spent)}</span>
-                    </div>
-                    <div className="metric">
-                      <span className="metric-label">Budget</span>
-                      <span className="metric-value">{formatCurrency(category.budget)}</span>
-                    </div>
-                    <div className="metric">
-                      <span className="metric-label">Usage</span>
-                      <span className={`metric-value ${category.isOverspent ? 'overspent' : ''}`}>
-                        {category.percentage.toFixed(1)}%
-                      </span>
-                    </div>
-                    <div className="metric">
-                      <span className="metric-label">Transactions</span>
-                      <span className="metric-value">{category.transactions}</span>
-                    </div>
-                  </div>
-
-                  <div className="category-progress">
-                    <div className="progress-bar">
-                      <div 
-                        className={`progress-fill ${category.isOverspent ? 'overspent' : ''}`}
-                        style={{ width: `${Math.min(category.percentage, 100)}%` }}
+          {/* Main Content */}
+          <div className="chart-content">
+            {/* Left Side - Pie Chart */}
+            <div className="chart-section">
+              <h3 className="section-title">Complete Financial Overview</h3>
+              
+              <div className="chart-container">
+                {incomeBreakdown.pieChartData && incomeBreakdown.pieChartData.length > 0 ? (
+                  <ResponsiveContainer width="100%" height={300}>
+                    <PieChart>
+                      <Pie
+                        data={incomeBreakdown.pieChartData}
+                        cx="50%"
+                        cy="50%"
+                        outerRadius={120}
+                        fill="#8884d8"
+                        dataKey="value"
+                        stroke="#ffffff"
+                        strokeWidth={2}
+                      >
+                        {incomeBreakdown.pieChartData.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={entry.fill} />
+                        ))}
+                      </Pie>
+                      <Tooltip 
+                        formatter={(value) => [`₹${value.toLocaleString('en-IN')}`, 'Amount']}
+                        contentStyle={{
+                          backgroundColor: 'var(--bg-primary)',
+                          border: '1px solid var(--border-color)',
+                          borderRadius: '8px',
+                          boxShadow: 'var(--shadow-lg)'
+                        }}
                       />
+                      <Legend 
+                        wrapperStyle={{
+                          paddingTop: '20px'
+                        }}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="empty-breakdown-state">
+                    <div className="empty-breakdown-icon">
+                      <FiPieChart size={64} />
                     </div>
+                    <h3 className="empty-breakdown-title">No Budget Data Found</h3>
+                    <p className="empty-breakdown-description">
+                      You haven't set up your budget allocation yet. Start by allocating your monthly income across fixed expenses and variable categories.
+                    </p>
+                    <div className="empty-breakdown-actions">
+                      <a href="/money-allocation" className="btn btn-primary btn-lg">
+                        <FiDollarSign size={20} />
+                        Set Up Money Allocation
+                      </a>
+                      <a href="/budget" className="btn btn-secondary btn-lg">
+                        <FiTarget size={20} />
+                        Budget Planning
+                      </a>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Right Side - Financial Summary */}
+            <div className="summary-section">
+              <div className="summary-cards">
+                <div className="summary-card">
+                  <div className="card-label">Monthly Income</div>
+                  <div className="card-value income">₹{(incomeBreakdown.summary.totalIncome || 0).toLocaleString('en-IN')}</div>
+                </div>
+
+                {includeFixedIncome && (
+                  <div className="summary-card">
+                    <div className="card-label">Fixed Expenses</div>
+                    <div className="card-value fixed">₹{(incomeBreakdown.summary.fixedExpenses || 0).toLocaleString('en-IN')}</div>
+                  </div>
+                )}
+
+                <div className="summary-card">
+                  <div className="card-label">Variable Expenses</div>
+                  <div className="card-value variable">₹{(incomeBreakdown.summary.variableExpenses || 0).toLocaleString('en-IN')}</div>
+                </div>
+
+                <div className="summary-card">
+                  <div className="card-label">Total Expenses</div>
+                  <div className="card-value expenses">₹{(incomeBreakdown.summary.totalExpenses || 0).toLocaleString('en-IN')}</div>
+                </div>
+
+                <div className="summary-card">
+                  <div className="card-label">Savings</div>
+                  <div className={`card-value ${(incomeBreakdown.summary.savings || 0) >= 0 ? 'positive' : 'negative'}`}>
+                    ₹{(incomeBreakdown.summary.savings || 0).toLocaleString('en-IN')}
                   </div>
                 </div>
-              ))}
+              </div>
             </div>
           </div>
-        </>
-      )}
-
-      {!analytics && !loading && (
-        <div className="empty-state">
-          <div className="empty-icon">
-            <FiBarChart2 size={64} />
-          </div>
-          <h3 className="empty-title">No Analytics Data</h3>
-          <p className="empty-description">
-            Start making payments to see your spending analytics and insights
-          </p>
         </div>
       )}
+
+      {/* Overview Cards */}
+      <div className="analytics-overview">
+        <div className="overview-card">
+          <div className="overview-icon">
+            <FiTrendingUp size={24} />
+          </div>
+          <div className="overview-content">
+            <h3 className="overview-title">Total Spent</h3>
+            <p className="overview-value">₹{analyticsData.totalSpent.toFixed(2)}</p>
+          </div>
+        </div>
+        
+        <div className="overview-card">
+          <div className="overview-icon">
+            <FiBarChart2 size={24} />
+          </div>
+          <div className="overview-content">
+            <h3 className="overview-title">Transactions</h3>
+            <p className="overview-value">{analyticsData.totalTransactions}</p>
+          </div>
+        </div>
+        
+        <div className="overview-card">
+          <div className="overview-icon">
+            <FiPieChart size={24} />
+          </div>
+          <div className="overview-content">
+            <h3 className="overview-title">Categories</h3>
+            <p className="overview-value">{analyticsData.categoryAnalytics.length}</p>
+          </div>
+        </div>
+        
+        <div className="overview-card">
+          <div className="overview-icon">
+            <FiTarget size={24} />
+          </div>
+          <div className="overview-content">
+            <h3 className="overview-title">Budget Usage</h3>
+            <p className="overview-value">{analyticsData.budgetUtilization.toFixed(1)}%</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Charts */}
+      <div className="charts-section">
+        {/* Category Spending Chart */}
+        <div className="chart-container">
+          <div className="chart-header">
+            <h2 className="chart-title">Spending by Category</h2>
+            <button
+              className={`toggle-btn ${showFixedCategories ? 'active' : ''}`}
+              onClick={() => setShowFixedCategories(!showFixedCategories)}
+            >
+              {showFixedCategories ? (
+                <FiToggleRight size={16} />
+              ) : (
+                <FiToggleLeft size={16} />
+              )}
+              Include Fixed
+            </button>
+          </div>
+          <ResponsiveContainer width="100%" height={300}>
+            <PieChart>
+              <Pie
+                data={analyticsData.categoryAnalytics
+                  .filter(cat => cat.spent > 0 && (showFixedCategories || cat.type !== 'fixed'))
+                }
+                cx="50%"
+                cy="50%"
+                labelLine={false}
+                label={({ name, utilization }) => `${name} (${utilization.toFixed(1)}%)`}
+                outerRadius={80}
+                fill="#8884d8"
+                dataKey="spent"
+                stroke="#ffffff"
+                strokeWidth={2}
+              >
+                {analyticsData.categoryAnalytics
+                  .filter(cat => cat.spent > 0 && (showFixedCategories || cat.type !== 'fixed'))
+                  .map((entry, index) => (
+                  <Cell key={`cell-${index}`} fill={entry.color} />
+                ))}
+              </Pie>
+              <Tooltip 
+                formatter={(value) => [`₹${value.toFixed(2)}`, 'Spent']}
+                contentStyle={{
+                  backgroundColor: 'var(--bg-primary)',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: '8px',
+                  boxShadow: 'var(--shadow-lg)'
+                }}
+              />
+              <Legend 
+                wrapperStyle={{
+                  paddingTop: '20px'
+                }}
+              />
+            </PieChart>
+          </ResponsiveContainer>
+        </div>
+
+        {/* Budget vs Spending Chart */}
+        <div className="chart-container">
+          <div className="chart-header">
+            <h2 className="chart-title">Budget vs Actual Spending</h2>
+            <button
+              className={`toggle-btn ${showFixedCategories ? 'active' : ''}`}
+              onClick={() => setShowFixedCategories(!showFixedCategories)}
+            >
+              {showFixedCategories ? (
+                <FiToggleRight size={16} />
+              ) : (
+                <FiToggleLeft size={16} />
+              )}
+              Include Fixed
+            </button>
+          </div>
+          <ResponsiveContainer width="100%" height={300}>
+            <BarChart data={analyticsData.categoryAnalytics.filter(cat => showFixedCategories || cat.type !== 'fixed')}>
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--border-color)" />
+              <XAxis 
+                dataKey="name" 
+                stroke="var(--text-secondary)"
+                fontSize={12}
+                angle={-45}
+                textAnchor="end"
+                height={80}
+              />
+              <YAxis 
+                stroke="var(--text-secondary)"
+                fontSize={12}
+                tickFormatter={(value) => `₹${value}`}
+              />
+              <Tooltip 
+                formatter={(value, name) => [`₹${value.toFixed(2)}`, name]}
+                contentStyle={{
+                  backgroundColor: 'var(--bg-primary)',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: '8px',
+                  boxShadow: 'var(--shadow-lg)'
+                }}
+              />
+              <Legend />
+              <Bar 
+                dataKey="allocated" 
+                fill="#94A3B8" 
+                name="Budget Allocated"
+                radius={[2, 2, 0, 0]}
+              />
+              <Bar 
+                dataKey="spent" 
+                name="Amount Spent"
+                radius={[2, 2, 0, 0]}
+              >
+                {analyticsData.categoryAnalytics
+                  .filter(cat => showFixedCategories || cat.type !== 'fixed')
+                  .map((entry, index) => (
+                  <Cell key={`spent-cell-${index}`} fill={entry.color} />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+
+      {/* Category Performance */}
+      <div className="category-performance">
+        <div className="section-header">
+          <h2 className="section-title">
+            <FiTarget size={20} />
+            Category Performance
+          </h2>
+          <button
+            className={`toggle-btn ${showFixedCategories ? 'active' : ''}`}
+            onClick={() => setShowFixedCategories(!showFixedCategories)}
+          >
+            {showFixedCategories ? (
+              <FiToggleRight size={16} />
+            ) : (
+              <FiToggleLeft size={16} />
+            )}
+            Show Fixed Categories
+          </button>
+        </div>
+        <div className="performance-list">
+          {analyticsData.categoryAnalytics
+            .filter(category => showFixedCategories || category.type !== 'fixed')
+            .map((category, index) => (
+            <div key={category.id} className="performance-item">
+              <div className="performance-header">
+                <div className="category-info">
+                  <div 
+                    className="category-color"
+                    style={{ backgroundColor: category.color }}
+                  />
+                  <div className="category-details">
+                    <span className="category-name">{category.name}</span>
+                    <span className={`category-type-badge ${category.type}`}>
+                      {category.type === 'fixed' ? 'Fixed' : 'Variable'}
+                    </span>
+                  </div>
+                </div>
+                <div className="performance-stats">
+                  <span className="spent-amount">₹{category.spent.toFixed(2)}</span>
+                  <span className="budget-amount">/ ₹{category.allocated.toFixed(2)}</span>
+                </div>
+              </div>
+              
+              <div className="progress-bar">
+                <div 
+                  className={`progress-fill ${category.isOverspent ? 'overspent' : ''}`}
+                  style={{ 
+                    width: `${Math.min(category.utilization, 100)}%`,
+                    backgroundColor: category.isOverspent ? '#EF4444' : category.color,
+                    boxShadow: category.isOverspent ? '0 0 8px rgba(239, 68, 68, 0.3)' : `0 0 8px ${category.color}33`
+                  }}
+                />
+              </div>
+              
+              <div className="performance-details">
+                <div className="performance-left">
+                  <span className={`percentage ${category.isOverspent ? 'overspent' : ''}`}>
+                    {category.utilization.toFixed(1)}% used
+                  </span>
+                  <span className="remaining-amount">
+                    ₹{category.remaining.toFixed(2)} remaining
+                  </span>
+                </div>
+                <div className="performance-right">
+                  <span className="transaction-count">
+                    <FiBarChart2 size={14} />
+                    {category.transactionCount} transactions
+                  </span>
+                  {category.isOverspent && (
+                    <span className="overspent-indicator">
+                      <FiAlertTriangle size={14} />
+                      Over Budget
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 };

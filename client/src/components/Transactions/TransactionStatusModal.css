@@ -1,0 +1,341 @@
+.transaction-status-modal {
+  max-width: 600px;
+  width: 90vw;
+}
+
+.transaction-status-modal .modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 1.5rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.transaction-status-modal .modal-title-section {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.transaction-status-modal .transaction-icon {
+  width: 48px;
+  height: 48px;
+  background: linear-gradient(135deg, var(--primary-color), var(--primary-color-dark));
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  flex-shrink: 0;
+}
+
+.transaction-status-modal .modal-title {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.transaction-status-modal .modal-subtitle {
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  margin: 0.25rem 0 0 0;
+}
+
+.transaction-status-modal .transaction-details {
+  background: var(--surface-secondary);
+  border-radius: 8px;
+  padding: 1rem;
+  margin-bottom: 1.5rem;
+  border: 1px solid var(--border-color);
+}
+
+.transaction-status-modal .detail-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.transaction-status-modal .detail-row:last-child {
+  margin-bottom: 0;
+}
+
+.transaction-status-modal .detail-row .label {
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+  min-width: 120px;
+}
+
+.transaction-status-modal .detail-row .value {
+  font-size: 0.875rem;
+  color: var(--text-primary);
+  font-weight: 600;
+  text-align: right;
+  flex: 1;
+}
+
+.transaction-status-modal .detail-row .value.amount {
+  color: var(--danger-color);
+  font-size: 1rem;
+}
+
+.transaction-status-modal .status-badge {
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+  background: rgba(59, 130, 246, 0.1);
+  font-size: 0.75rem !important;
+  font-weight: 500 !important;
+}
+
+.transaction-status-modal .status-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.transaction-status-modal .form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.transaction-status-modal .form-group label {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.transaction-status-modal .status-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 0.75rem;
+}
+
+.transaction-status-modal .status-option {
+  display: block;
+  cursor: pointer;
+  border: 2px solid var(--border-color);
+  border-radius: 8px;
+  padding: 1rem;
+  background: var(--surface-primary);
+  transition: all 0.2s ease;
+}
+
+.transaction-status-modal .status-option:hover {
+  border-color: var(--primary-color);
+  background: var(--primary-color-alpha);
+}
+
+.transaction-status-modal .status-option.selected {
+  border-color: var(--primary-color);
+  background: var(--primary-color-alpha);
+  box-shadow: 0 0 0 3px var(--primary-color-alpha);
+}
+
+.transaction-status-modal .status-option input[type="radio"] {
+  display: none;
+}
+
+.transaction-status-modal .status-content {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.transaction-status-modal .status-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.1);
+  flex-shrink: 0;
+}
+
+.transaction-status-modal .status-info {
+  flex: 1;
+}
+
+.transaction-status-modal .status-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 0.25rem;
+}
+
+.transaction-status-modal .status-description {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  line-height: 1.3;
+}
+
+.transaction-status-modal textarea {
+  padding: 0.75rem;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  font-size: 0.875rem;
+  background: var(--surface-primary);
+  color: var(--text-primary);
+  resize: vertical;
+  min-height: 80px;
+  font-family: inherit;
+  transition: border-color 0.2s ease;
+}
+
+.transaction-status-modal textarea:focus {
+  outline: none;
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 3px var(--primary-color-alpha);
+}
+
+.transaction-status-modal .form-hint {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.transaction-status-modal .status-change-preview {
+  background: var(--surface-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 1rem;
+  margin-top: 1rem;
+}
+
+.transaction-status-modal .change-indicator {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.transaction-status-modal .old-status,
+.transaction-status-modal .new-status {
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.transaction-status-modal .arrow {
+  color: var(--text-secondary);
+  font-weight: bold;
+}
+
+.transaction-status-modal .change-description {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.transaction-status-modal .form-actions {
+  display: flex;
+  gap: 1rem;
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.transaction-status-modal .form-actions .btn {
+  flex: 1;
+  padding: 0.75rem 1.5rem;
+  font-weight: 500;
+  border-radius: 6px;
+  transition: all 0.2s ease;
+}
+
+.transaction-status-modal .form-actions .btn-secondary {
+  background: var(--surface-secondary);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-color);
+}
+
+.transaction-status-modal .form-actions .btn-secondary:hover:not(:disabled) {
+  background: var(--surface-tertiary);
+  color: var(--text-primary);
+}
+
+.transaction-status-modal .form-actions .btn-primary {
+  background: linear-gradient(135deg, var(--primary-color), var(--primary-color-dark));
+  color: white;
+  border: none;
+}
+
+.transaction-status-modal .form-actions .btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, var(--primary-color-dark), var(--primary-color));
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px var(--primary-color-alpha);
+}
+
+.transaction-status-modal .form-actions .btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+/* Dark theme adjustments */
+[data-theme="dark"] .transaction-status-modal .transaction-details {
+  background: var(--surface-tertiary);
+}
+
+[data-theme="dark"] .transaction-status-modal .status-option {
+  background: var(--surface-secondary);
+}
+
+[data-theme="dark"] .transaction-status-modal .status-option:hover {
+  background: var(--surface-tertiary);
+}
+
+[data-theme="dark"] .transaction-status-modal .status-change-preview {
+  background: var(--surface-tertiary);
+}
+
+/* Mobile responsiveness */
+@media (max-width: 768px) {
+  .transaction-status-modal {
+    width: 95vw;
+    max-width: none;
+    margin: 1rem;
+  }
+
+  .transaction-status-modal .modal-title-section {
+    gap: 0.75rem;
+  }
+
+  .transaction-status-modal .transaction-icon {
+    width: 40px;
+    height: 40px;
+  }
+
+  .transaction-status-modal .status-options {
+    grid-template-columns: 1fr;
+  }
+
+  .transaction-status-modal .detail-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+  }
+
+  .transaction-status-modal .detail-row .label {
+    min-width: auto;
+  }
+
+  .transaction-status-modal .detail-row .value {
+    text-align: left;
+  }
+
+  .transaction-status-modal .form-actions {
+    flex-direction: column;
+  }
+
+  .transaction-status-modal .change-indicator {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+}

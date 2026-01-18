@@ -75,12 +75,12 @@ router.post('/register', [
 
           const userId = this.lastID;
           
-          // Generate JWT token
+          // Generate JWT token with reasonable expiry
           try {
             const token = jwt.sign(
               { userId, email },
               process.env.JWT_SECRET || 'fallback_secret_change_in_production',
-              { expiresIn: '7d' }
+              { expiresIn: '1h' } // 1 hour for security
             );
 
             res.status(201).json({
@@ -158,7 +158,7 @@ router.post('/login', [
           const token = jwt.sign(
             { userId: user.id, email: user.email },
             process.env.JWT_SECRET || 'fallback_secret_change_in_production',
-            { expiresIn: '7d' }
+            { expiresIn: '1h' } // 1 hour for security
           );
 
           res.json({
@@ -255,6 +255,219 @@ router.get('/profile', authenticateToken, (req, res) => {
       });
     }
   );
+});
+
+// Update user profile
+router.put('/profile', [
+  authenticateToken,
+  body('name').optional().isLength({ min: 1, max: 100 }).withMessage('Name must be between 1 and 100 characters'),
+  body('monthlySalary').optional().isFloat({ min: 0 }).withMessage('Monthly salary must be a positive number'),
+  body('themePreference').optional().isIn(['light', 'dark', 'system']).withMessage('Invalid theme preference')
+], async (req, res) => {
+  console.log('PUT /profile route hit');
+  console.log('Request body:', req.body);
+  console.log('User from token:', req.user);
+  
+  try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      console.log('Validation errors:', errors.array());
+      return res.status(400).json({ 
+        error: 'Validation failed',
+        details: errors.array().map(err => err.msg)
+      });
+    }
+
+    const { name, monthlySalary, themePreference } = req.body;
+    const db = getDatabase();
+
+    // Get current user data to check if salary is changing
+    const currentUser = await new Promise((resolve, reject) => {
+      db.get('SELECT monthly_salary FROM users WHERE id = ?', [req.user.userId], (err, user) => {
+        if (err) reject(err);
+        else resolve(user);
+      });
+    });
+
+    if (!currentUser) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const salaryChanged = monthlySalary !== undefined && parseFloat(monthlySalary) !== parseFloat(currentUser.monthly_salary);
+    
+    console.log('Salary change detection:');
+    console.log('- monthlySalary from request:', monthlySalary, typeof monthlySalary);
+    console.log('- currentUser.monthly_salary:', currentUser.monthly_salary, typeof currentUser.monthly_salary);
+    console.log('- salaryChanged:', salaryChanged);
+
+    // Build dynamic update query based on provided fields
+    const updates = [];
+    const values = [];
+
+    if (name !== undefined) {
+      updates.push('name = ?');
+      values.push(name);
+    }
+
+    if (monthlySalary !== undefined) {
+      updates.push('monthly_salary = ?');
+      values.push(monthlySalary);
+    }
+
+    if (themePreference !== undefined) {
+      updates.push('theme_preference = ?');
+      values.push(themePreference);
+    }
+
+    if (updates.length === 0) {
+      console.log('No valid fields provided for update');
+      return res.status(400).json({ error: 'No valid fields provided for update' });
+    }
+
+    // Add updated_at timestamp
+    updates.push('updated_at = datetime("now")');
+    values.push(req.user.userId);
+
+    const query = `UPDATE users SET ${updates.join(', ')} WHERE id = ?`;
+    console.log('Update query:', query);
+    console.log('Update values:', values);
+
+    // Update user profile
+    await new Promise((resolve, reject) => {
+      db.run(query, values, function(err) {
+        if (err) {
+          console.error('Database error updating profile:', err);
+          reject(err);
+        } else {
+          console.log('Update successful, changes:', this.changes);
+          if (this.changes === 0) {
+            reject(new Error('User not found'));
+          } else {
+            resolve();
+          }
+        }
+      });
+    });
+
+    // If salary changed, automatically reallocate existing categories
+    if (salaryChanged && monthlySalary > 0) {
+      console.log('Salary changed, reallocating categories...');
+      
+      try {
+        // Get all categories for this user
+        const categories = await new Promise((resolve, reject) => {
+          db.all('SELECT * FROM categories WHERE user_id = ?', [req.user.userId], (err, rows) => {
+            if (err) reject(err);
+            else resolve(rows || []);
+          });
+        });
+
+        if (categories.length > 0) {
+          console.log(`Found ${categories.length} categories to reallocate`);
+          
+          // Reallocate each category
+          const reallocationPromises = categories.map(category => {
+            return new Promise((resolve, reject) => {
+              let newBalance;
+              
+              if (category.allocation_type === 'percentage') {
+                newBalance = Math.round((monthlySalary * category.allocation_percentage) / 100);
+              } else {
+                newBalance = category.fixed_amount;
+              }
+
+              // Get spent amount for this category
+              db.get(
+                'SELECT COALESCE(SUM(amount), 0) as spent FROM transactions WHERE category_id = ? AND status = "user-confirmed"',
+                [category.id],
+                (err, spentResult) => {
+                  if (err) {
+                    console.error('Error calculating spent amount for category:', category.name, err);
+                    reject(err);
+                    return;
+                  }
+
+                  const spentAmount = spentResult.spent || 0;
+                  const finalBalance = Math.max(0, newBalance - spentAmount);
+
+                  db.run(
+                    'UPDATE categories SET current_balance = ?, updated_at = datetime("now") WHERE id = ?',
+                    [finalBalance, category.id],
+                    (err) => {
+                      if (err) {
+                        console.error('Error updating category balance:', category.name, err);
+                        reject(err);
+                      } else {
+                        console.log(`Updated category ${category.name}: ₹${finalBalance}`);
+                        resolve({
+                          ...category,
+                          current_balance: finalBalance,
+                          allocated_amount: newBalance,
+                          spent_amount: spentAmount
+                        });
+                      }
+                    }
+                  );
+                }
+              );
+            });
+          });
+
+          await Promise.all(reallocationPromises);
+          console.log('All categories reallocated successfully');
+        }
+      } catch (reallocationError) {
+        console.error('Error during category reallocation:', reallocationError);
+        // Don't fail the profile update if reallocation fails, just log it
+        // The user can manually recalculate if needed
+      }
+    }
+
+    // Return updated user data
+    const updatedUser = await new Promise((resolve, reject) => {
+      db.get(
+        'SELECT id, email, monthly_salary, theme_preference, name, avatar_url, onboarding_completed, terms_accepted FROM users WHERE id = ?',
+        [req.user.userId],
+        (err, user) => {
+          if (err) {
+            console.error('Error fetching updated profile:', err);
+            reject(err);
+          } else {
+            resolve(user);
+          }
+        }
+      );
+    });
+
+    console.log('Returning updated user:', updatedUser);
+
+    const responseMessage = salaryChanged && monthlySalary > 0 
+      ? 'Profile updated and budget categories reallocated successfully'
+      : 'Profile updated successfully';
+
+    res.json({
+      message: responseMessage,
+      salaryChanged,
+      user: {
+        id: updatedUser.id,
+        email: updatedUser.email,
+        monthlySalary: updatedUser.monthly_salary,
+        themePreference: updatedUser.theme_preference,
+        name: updatedUser.name,
+        avatarUrl: updatedUser.avatar_url,
+        onboardingCompleted: updatedUser.onboarding_completed,
+        termsAccepted: updatedUser.terms_accepted
+      }
+    });
+  } catch (error) {
+    console.error('Profile update error:', error);
+    
+    if (error.message === 'User not found') {
+      return res.status(404).json({ error: 'User not found' });
+    }
+    
+    res.status(500).json({ error: 'Internal server error' });
+  }
 });
 
 // Google OAuth routes
@@ -383,6 +596,86 @@ router.post('/google/verify', async (req, res) => {
   } catch (error) {
     console.error('Google verification error:', error);
     res.status(400).json({ error: 'Invalid Google token' });
+  }
+});
+
+// Test reallocation endpoint (for debugging)
+router.post('/test-reallocation', authenticateToken, async (req, res) => {
+  try {
+    const { newSalary } = req.body;
+    const userId = req.user.userId;
+    
+    console.log(`Testing reallocation for user ${userId} with salary ${newSalary}`);
+    
+    const db = getDatabase();
+    
+    // Get all categories
+    const categories = await new Promise((resolve, reject) => {
+      db.all('SELECT * FROM categories WHERE user_id = ?', [userId], (err, rows) => {
+        if (err) reject(err);
+        else resolve(rows || []);
+      });
+    });
+    
+    if (categories.length === 0) {
+      return res.json({ message: 'No categories found', categories: [] });
+    }
+    
+    // Reallocate each category
+    const results = [];
+    for (const category of categories) {
+      let newBalance;
+      
+      if (category.allocation_type === 'percentage') {
+        newBalance = Math.round((newSalary * category.allocation_percentage) / 100);
+      } else {
+        newBalance = category.fixed_amount;
+      }
+
+      // Get spent amount
+      const spentResult = await new Promise((resolve, reject) => {
+        db.get(
+          'SELECT COALESCE(SUM(amount), 0) as spent FROM transactions WHERE category_id = ? AND status = "user-confirmed"',
+          [category.id],
+          (err, result) => {
+            if (err) reject(err);
+            else resolve(result);
+          }
+        );
+      });
+
+      const spentAmount = spentResult.spent || 0;
+      const finalBalance = Math.max(0, newBalance - spentAmount);
+
+      // Update the category
+      await new Promise((resolve, reject) => {
+        db.run(
+          'UPDATE categories SET current_balance = ?, updated_at = datetime("now") WHERE id = ?',
+          [finalBalance, category.id],
+          (err) => {
+            if (err) reject(err);
+            else resolve();
+          }
+        );
+      });
+      
+      results.push({
+        name: category.name,
+        oldBalance: category.current_balance,
+        newBalance: finalBalance,
+        allocated: newBalance,
+        spent: spentAmount
+      });
+    }
+    
+    res.json({
+      message: 'Reallocation completed',
+      results
+    });
+    
+  } catch (error) {
+    console.error('Test reallocation error:', error);
+    res.status(500).json({ error: 'Reallocation failed' });
   }
 });
 

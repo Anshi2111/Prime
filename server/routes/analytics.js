@@ -1,265 +1,328 @@
 const express = require('express');
-const { getDatabase } = require('../database/init');
 const { authenticateToken } = require('../middleware/auth');
+const FinanceStateService = require('../services/financeStateService');
 
 const router = express.Router();
 
-// Get comprehensive analytics data
-router.get('/', authenticateToken, (req, res) => {
-  const { period = 'monthly' } = req.query;
-  const db = getDatabase();
+// Get comprehensive analytics data using single source of truth
+router.get('/', authenticateToken, async (req, res) => {
+  try {
+    const { period = 'monthly' } = req.query;
+    const userId = req.user.userId;
 
-  // Get user's monthly salary
-  db.get('SELECT monthly_salary FROM users WHERE id = ?', [req.user.userId], (err, user) => {
-    if (err) {
-      console.error('Database error fetching user:', err);
-      return res.status(500).json({ error: 'Database error occurred' });
-    }
-
-    if (!user || !user.monthly_salary) {
-      return res.status(400).json({ error: 'Monthly salary not set' });
-    }
-
-    // Get all categories for the user
-    db.all('SELECT * FROM categories WHERE user_id = ? ORDER BY name', [req.user.userId], (err, categories) => {
-      if (err) {
-        console.error('Database error fetching categories:', err);
-        return res.status(500).json({ error: 'Database error occurred' });
-      }
-
-      // Get all transactions for the user
-      db.all(
-        `SELECT t.*, c.name as category_name, c.color as category_color 
-         FROM transactions t 
-         JOIN categories c ON t.category_id = c.id 
-         WHERE t.user_id = ? AND t.status = 'user-confirmed'
-         ORDER BY t.created_at DESC`,
-        [req.user.userId],
-        (err, transactions) => {
-          if (err) {
-            console.error('Database error fetching transactions:', err);
-            return res.status(500).json({ error: 'Database error occurred' });
-          }
-
-          // Calculate analytics
-          const analytics = calculateAnalytics(categories, transactions, user.monthly_salary, period);
-          
-          res.json({
-            success: true,
-            analytics,
-            period,
-            monthlySalary: user.monthly_salary
-          });
-        }
-      );
-    });
-  });
-});
-
-// Get spending trends for charts
-router.get('/trends', authenticateToken, (req, res) => {
-  const { period = 'monthly', months = 6 } = req.query;
-  const db = getDatabase();
-
-  let dateFilter = '';
-  const monthsBack = parseInt(months) || 6;
-  
-  if (period === 'weekly') {
-    dateFilter = `AND t.created_at >= date('now', '-${monthsBack * 4} weeks')`;
-  } else if (period === 'yearly') {
-    dateFilter = `AND t.created_at >= date('now', '-${monthsBack} years')`;
-  } else {
-    dateFilter = `AND t.created_at >= date('now', '-${monthsBack} months')`;
-  }
-
-  const query = `
-    SELECT 
-      DATE(t.created_at) as date,
-      SUM(t.amount) as daily_spending,
-      COUNT(t.id) as transaction_count,
-      c.name as category_name,
-      c.color as category_color
-    FROM transactions t
-    JOIN categories c ON t.category_id = c.id
-    WHERE t.user_id = ? AND t.status = 'user-confirmed' ${dateFilter}
-    GROUP BY DATE(t.created_at), c.id
-    ORDER BY t.created_at DESC
-  `;
-
-  db.all(query, [req.user.userId], (err, results) => {
-    if (err) {
-      console.error('Database error fetching trends:', err);
-      return res.status(500).json({ error: 'Database error occurred' });
-    }
-
+    // Get analytics data from single source of truth
+    const analyticsData = await FinanceStateService.getAnalyticsData(userId, period);
+    
     res.json({
       success: true,
-      trends: results,
+      analytics: analyticsData,
+      period,
+      monthlySalary: analyticsData.monthlyIncome
+    });
+  } catch (error) {
+    console.error('Failed to fetch analytics:', error);
+    res.status(500).json({ 
+      error: 'Failed to fetch analytics data',
+      message: error.message 
+    });
+  }
+});
+
+// Get spending trends for charts using single source of truth
+router.get('/trends', authenticateToken, async (req, res) => {
+  try {
+    const { period = 'monthly' } = req.query;
+    const userId = req.user.userId;
+
+    // Get complete finance state
+    const financeState = await FinanceStateService.getFinanceState(userId);
+    
+    // Generate trend data from transactions
+    const trendData = generateTrendData(financeState.transactions, period);
+    
+    res.json({
+      success: true,
+      trends: trendData,
       period
     });
-  });
-});
-
-// Get category-wise detailed analytics
-router.get('/categories', authenticateToken, (req, res) => {
-  const { period = 'monthly' } = req.query;
-  const db = getDatabase();
-
-  db.get('SELECT monthly_salary FROM users WHERE id = ?', [req.user.userId], (err, user) => {
-    if (err) {
-      return res.status(500).json({ error: 'Database error occurred' });
-    }
-
-    if (!user || !user.monthly_salary) {
-      return res.status(400).json({ error: 'Monthly salary not set' });
-    }
-
-    const query = `
-      SELECT 
-        c.*,
-        COALESCE(SUM(t.amount), 0) as total_spent,
-        COUNT(t.id) as transaction_count,
-        MAX(t.created_at) as last_transaction
-      FROM categories c
-      LEFT JOIN transactions t ON c.id = t.category_id AND t.status = 'user-confirmed'
-      WHERE c.user_id = ?
-      GROUP BY c.id
-      ORDER BY total_spent DESC
-    `;
-
-    db.all(query, [req.user.userId], (err, results) => {
-      if (err) {
-        console.error('Database error fetching category analytics:', err);
-        return res.status(500).json({ error: 'Database error occurred' });
-      }
-
-      const categoryAnalytics = results.map(category => {
-        const budgetAmount = category.allocation_type === 'percentage' 
-          ? (user.monthly_salary * category.allocation_percentage) / 100
-          : category.fixed_amount;
-
-        return {
-          ...category,
-          budget_amount: budgetAmount,
-          usage_percentage: budgetAmount > 0 ? (category.total_spent / budgetAmount) * 100 : 0,
-          is_overspent: category.total_spent > budgetAmount,
-          remaining_budget: Math.max(0, budgetAmount - category.total_spent)
-        };
-      });
-
-      res.json({
-        success: true,
-        categories: categoryAnalytics,
-        monthlySalary: user.monthly_salary
-      });
+  } catch (error) {
+    console.error('Failed to fetch trends:', error);
+    res.status(500).json({ 
+      error: 'Failed to fetch trend data',
+      message: error.message 
     });
-  });
+  }
 });
 
-function calculateAnalytics(categories, transactions, monthlySalary, period) {
+// Get category-wise detailed analytics using single source of truth
+router.get('/categories', authenticateToken, async (req, res) => {
+  try {
+    const { period = 'monthly' } = req.query;
+    const userId = req.user.userId;
+
+    // Get analytics data from single source of truth
+    const analyticsData = await FinanceStateService.getAnalyticsData(userId, period);
+    
+    res.json({
+      success: true,
+      categories: analyticsData.categoryAnalytics,
+      monthlySalary: analyticsData.monthlyIncome
+    });
+  } catch (error) {
+    console.error('Failed to fetch category analytics:', error);
+    res.status(500).json({ 
+      error: 'Failed to fetch category analytics',
+      message: error.message 
+    });
+  }
+});
+
+// Helper function to generate trend data
+function generateTrendData(transactions, period) {
   const now = new Date();
-  let periodStart;
-
-  // Calculate period start date
-  switch (period) {
-    case 'weekly':
-      periodStart = new Date(now.getTime() - (7 * 24 * 60 * 60 * 1000));
-      break;
-    case 'yearly':
-      periodStart = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate());
-      break;
-    default: // monthly
-      periodStart = new Date(now.getFullYear(), now.getMonth() - 1, now.getDate());
-  }
-
-  // Filter transactions for the period
-  const periodTransactions = transactions.filter(txn => 
-    new Date(txn.created_at) >= periodStart
-  );
-
-  // Calculate category spending
-  const categorySpending = categories.map(category => {
-    const categoryTxns = periodTransactions.filter(txn => txn.category_id === category.id);
-    const totalSpent = categoryTxns.reduce((sum, txn) => sum + txn.amount, 0);
-    const budgetAmount = category.allocation_type === 'percentage' 
-      ? (monthlySalary * category.allocation_percentage) / 100
-      : category.fixed_amount;
-
-    return {
-      id: category.id,
-      name: category.name,
-      color: category.color,
-      spent: totalSpent,
-      budget: budgetAmount,
-      percentage: budgetAmount > 0 ? (totalSpent / budgetAmount) * 100 : 0,
-      isOverspent: totalSpent > budgetAmount,
-      transactions: categoryTxns.length,
-      lastTransaction: categoryTxns.length > 0 ? categoryTxns[0].created_at : null
-    };
-  });
-
-  // Calculate totals
-  const totalSpent = periodTransactions.reduce((sum, txn) => sum + txn.amount, 0);
-  const totalBudget = categories.reduce((sum, cat) => {
-    const budgetAmount = cat.allocation_type === 'percentage' 
-      ? (monthlySalary * cat.allocation_percentage) / 100
-      : cat.fixed_amount;
-    return sum + budgetAmount;
-  }, 0);
-
-  // Generate insights
-  const insights = [];
+  const data = [];
   
-  // Overspending insights
-  const overspentCategories = categorySpending.filter(cat => cat.isOverspent && cat.spent > 0);
-  if (overspentCategories.length > 0) {
-    const totalOverspent = overspentCategories.reduce((sum, cat) => sum + (cat.spent - cat.budget), 0);
-    insights.push({
-      type: 'warning',
-      title: 'Budget Exceeded',
-      message: `${overspentCategories.length} categories exceeded budget by ₹${totalOverspent.toLocaleString('en-IN')} total`,
-      categories: overspentCategories.map(cat => cat.name)
-    });
+  if (period === 'weekly') {
+    // Last 8 weeks
+    for (let i = 7; i >= 0; i--) {
+      const weekStart = new Date(now);
+      weekStart.setDate(weekStart.getDate() - (i * 7) - weekStart.getDay());
+      const weekEnd = new Date(weekStart);
+      weekEnd.setDate(weekEnd.getDate() + 6);
+      
+      const weekTxns = transactions.filter(txn => {
+        const txnDate = new Date(txn.created_at);
+        return txnDate >= weekStart && txnDate <= weekEnd && txn.status === 'user-confirmed';
+      });
+      
+      data.push({
+        date: weekStart.toISOString().split('T')[0],
+        daily_spending: weekTxns.reduce((sum, txn) => sum + txn.amount, 0),
+        transaction_count: weekTxns.length,
+        period: `Week ${i + 1}`
+      });
+    }
+  } else if (period === 'yearly') {
+    // Last 12 months
+    for (let i = 11; i >= 0; i--) {
+      const monthStart = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const monthEnd = new Date(now.getFullYear(), now.getMonth() - i + 1, 0);
+      
+      const monthTxns = transactions.filter(txn => {
+        const txnDate = new Date(txn.created_at);
+        return txnDate >= monthStart && txnDate <= monthEnd && txn.status === 'user-confirmed';
+      });
+      
+      data.push({
+        date: monthStart.toISOString().split('T')[0],
+        daily_spending: monthTxns.reduce((sum, txn) => sum + txn.amount, 0),
+        transaction_count: monthTxns.length,
+        period: monthStart.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+      });
+    }
+  } else {
+    // Last 6 months (default)
+    for (let i = 5; i >= 0; i--) {
+      const monthStart = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const monthEnd = new Date(now.getFullYear(), now.getMonth() - i + 1, 0);
+      
+      const monthTxns = transactions.filter(txn => {
+        const txnDate = new Date(txn.created_at);
+        return txnDate >= monthStart && txnDate <= monthEnd && txn.status === 'user-confirmed';
+      });
+      
+      data.push({
+        date: monthStart.toISOString().split('T')[0],
+        daily_spending: monthTxns.reduce((sum, txn) => sum + txn.amount, 0),
+        transaction_count: monthTxns.length,
+        period: monthStart.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+      });
+    }
   }
-
-  // Savings insights
-  const totalSavings = totalBudget - totalSpent;
-  if (totalSavings > 0) {
-    insights.push({
-      type: 'success',
-      title: 'Money Saved',
-      message: `You saved ₹${totalSavings.toLocaleString('en-IN')} this ${period}`,
-      percentage: ((totalSavings / totalBudget) * 100).toFixed(1)
-    });
-  }
-
-  // Spending pattern insights
-  const topSpendingCategory = categorySpending.reduce((max, cat) => 
-    cat.spent > max.spent ? cat : max, { spent: 0 }
-  );
-
-  if (topSpendingCategory.spent > 0) {
-    insights.push({
-      type: 'info',
-      title: 'Top Spending Category',
-      message: `${topSpendingCategory.name} accounts for ${((topSpendingCategory.spent / totalSpent) * 100).toFixed(1)}% of your spending`,
-      amount: topSpendingCategory.spent
-    });
-  }
-
-  return {
-    period,
-    totalSpent,
-    totalBudget,
-    totalSavings,
-    budgetUtilization: totalBudget > 0 ? (totalSpent / totalBudget) * 100 : 0,
-    transactionCount: periodTransactions.length,
-    averageTransaction: periodTransactions.length > 0 ? totalSpent / periodTransactions.length : 0,
-    categorySpending,
-    insights,
-    periodStart: periodStart.toISOString(),
-    periodEnd: now.toISOString()
-  };
+  
+  return data;
 }
+
+// Get analytics data with expense breakdown (Fixed vs Variable) using single source of truth
+router.get('/income-breakdown', authenticateToken, async (req, res) => {
+  try {
+    const userId = req.user.userId;
+    const { includeFixed = 'true' } = req.query;
+    const includeFixedExpenses = includeFixed === 'true';
+    
+    // Get complete finance state from single source of truth
+    const financeState = await FinanceStateService.getFinanceState(userId);
+    
+    const {
+      monthlyIncome,
+      categories,
+      fixedExpenses,
+      totalAllocated,
+      totalSpent,
+      unallocatedBalance
+    } = financeState;
+
+    // Calculate totals according to finance rules
+    const totalFixedExpenses = fixedExpenses.reduce((sum, exp) => sum + exp.allocatedAmount, 0);
+    const totalVariableSpent = categories.reduce((sum, cat) => sum + cat.spentAmount, 0);
+    const totalVariableBudget = categories.reduce((sum, cat) => sum + cat.allocatedAmount, 0);
+    
+    // RULE: savings = monthlyIncome - totalSpent (only variable spending, NOT fixed expenses)
+    // Fixed expenses are allocated but not auto-spent, so they remain available
+    const savings = monthlyIncome - totalVariableSpent;
+    
+    // For analytics, totalExpenses should only include actual spending (variable only)
+    const totalExpenses = totalVariableSpent;
+
+    // Check if user has any budget allocation
+    const hasFixedExpenses = fixedExpenses.length > 0;
+    const hasVariableCategories = categories.length > 0;
+    const hasBudgetData = hasFixedExpenses || hasVariableCategories;
+
+    let pieChartData = [];
+
+    if (!hasBudgetData && monthlyIncome > 0) {
+      // Auto-create basic budget structure using 50-35-15 rule
+      const suggestedFixedExpenses = monthlyIncome * 0.50; // 50% for fixed expenses
+      const suggestedVariableBudget = monthlyIncome * 0.35; // 35% for variable expenses
+      const suggestedSavings = monthlyIncome * 0.15; // 15% for savings
+      
+      pieChartData = [
+        {
+          name: 'Suggested Fixed Expenses',
+          value: suggestedFixedExpenses,
+          color: '#EF4444',
+          percentage: '50.0',
+          isSuggestion: true
+        },
+        {
+          name: 'Suggested Variable Budget',
+          value: suggestedVariableBudget,
+          color: '#F59E0B',
+          percentage: '35.0',
+          isSuggestion: true
+        },
+        {
+          name: 'Suggested Savings',
+          value: suggestedSavings,
+          color: '#10B981',
+          percentage: '15.0',
+          isSuggestion: true
+        }
+      ];
+    } else if (hasBudgetData) {
+      if (includeFixedExpenses) {
+        // Show complete breakdown: Fixed Expenses, Variable Spending, Variable Budget Remaining, Unallocated
+        const variableBudgetRemaining = Math.max(0, totalVariableBudget - totalVariableSpent);
+        
+        pieChartData = [
+          {
+            name: 'Fixed Expenses',
+            value: totalFixedExpenses,
+            color: '#EF4444',
+            percentage: monthlyIncome > 0 ? ((totalFixedExpenses / monthlyIncome) * 100).toFixed(1) : '0'
+          },
+          {
+            name: 'Variable Spending',
+            value: totalVariableSpent,
+            color: '#F59E0B',
+            percentage: monthlyIncome > 0 ? ((totalVariableSpent / monthlyIncome) * 100).toFixed(1) : '0'
+          },
+          {
+            name: 'Variable Budget Remaining',
+            value: variableBudgetRemaining,
+            color: '#3B82F6',
+            percentage: monthlyIncome > 0 ? ((variableBudgetRemaining / monthlyIncome) * 100).toFixed(1) : '0'
+          },
+          {
+            name: 'Unallocated Income',
+            value: unallocatedBalance,
+            color: '#8B5CF6',
+            percentage: monthlyIncome > 0 ? ((unallocatedBalance / monthlyIncome) * 100).toFixed(1) : '0'
+          }
+        ].filter(item => item.value > 0);
+      } else {
+        // Show only variable expenses breakdown (excluding fixed expenses)
+        const remainingAfterFixed = monthlyIncome - totalFixedExpenses;
+        const variableBudgetRemaining = Math.max(0, totalVariableBudget - totalVariableSpent);
+        const unallocatedVariableBudget = Math.max(0, remainingAfterFixed - totalVariableBudget);
+        
+        pieChartData = [
+          {
+            name: 'Variable Spending',
+            value: totalVariableSpent,
+            color: '#F59E0B',
+            percentage: remainingAfterFixed > 0 ? ((totalVariableSpent / remainingAfterFixed) * 100).toFixed(1) : '0'
+          },
+          {
+            name: 'Variable Budget Remaining',
+            value: variableBudgetRemaining,
+            color: '#3B82F6',
+            percentage: remainingAfterFixed > 0 ? ((variableBudgetRemaining / remainingAfterFixed) * 100).toFixed(1) : '0'
+          },
+          {
+            name: 'Unallocated Variable Budget',
+            value: unallocatedVariableBudget,
+            color: '#8B5CF6',
+            percentage: remainingAfterFixed > 0 ? ((unallocatedVariableBudget / remainingAfterFixed) * 100).toFixed(1) : '0'
+          }
+        ].filter(item => item.value > 0);
+      }
+    }
+
+    // Enhanced response with auto-detection capabilities
+    res.json({
+      pieChartData,
+      summary: {
+        totalIncome: monthlyIncome,
+        monthlySalary: monthlyIncome,
+        fixedExpenses: totalFixedExpenses,
+        variableExpenses: totalVariableSpent,
+        variableBudget: totalVariableBudget,
+        totalExpenses,
+        totalBudgetAllocated: totalAllocated,
+        savings,
+        includeFixedExpenses,
+        hasBudgetData,
+        hasFixedExpenses,
+        hasVariableCategories,
+        categoriesCount: categories.length,
+        fixedExpensesCount: fixedExpenses.length,
+        autoDetected: !hasBudgetData && monthlyIncome > 0,
+        message: !hasBudgetData && monthlyIncome > 0 
+          ? 'Showing suggested budget allocation based on your monthly income. Set up your actual budget for personalized insights.'
+          : !hasBudgetData 
+          ? 'No budget allocation found. Please set up your fixed expenses and variable categories.'
+          : null
+      },
+      // Provide existing data for auto-integration
+      existingData: {
+        fixedExpenses: fixedExpenses.map(exp => ({
+          id: exp.id,
+          categoryName: exp.name,
+          amount: exp.allocatedAmount,
+          description: exp.description
+        })),
+        variableCategories: categories.map(cat => ({
+          id: cat.id,
+          name: cat.name,
+          allocationType: cat.allocation_type,
+          allocationPercentage: cat.allocation_percentage,
+          fixedAmount: cat.fixed_amount,
+          allocatedAmount: cat.allocatedAmount,
+          spentAmount: cat.spentAmount,
+          remainingAmount: cat.remainingAmount,
+          color: cat.color
+        }))
+      }
+    });
+  } catch (error) {
+    console.error('Failed to fetch income breakdown:', error);
+    res.status(500).json({ 
+      error: 'Failed to fetch income breakdown',
+      message: error.message 
+    });
+  }
+});
 
 module.exports = router;

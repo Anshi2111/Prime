@@ -1,13 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'react-toastify';
-import { FiFilter, FiDownload, FiClock, FiCheckCircle, FiXCircle } from 'react-icons/fi';
+import { FiFilter, FiDownload, FiClock, FiCheckCircle, FiXCircle, FiCheck, FiX, FiEdit3 } from 'react-icons/fi';
 import LoadingSpinner from '../UI/LoadingSpinner';
+import TransactionStatusModal from './TransactionStatusModal';
 import './Transactions.css';
 
 const Transactions = () => {
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [updatingStatus, setUpdatingStatus] = useState({});
+  const [selectedTransaction, setSelectedTransaction] = useState(null);
+  const [showStatusModal, setShowStatusModal] = useState(false);
   const [filters, setFilters] = useState({
     status: '',
     categoryId: ''
@@ -20,24 +24,16 @@ const Transactions = () => {
     pages: 0
   });
 
-  useEffect(() => {
-    fetchCategories();
-  }, []);
-
-  useEffect(() => {
-    fetchTransactions();
-  }, [filters, pagination.page]);
-
-  const fetchCategories = async () => {
+  const fetchCategories = useCallback(async () => {
     try {
       const response = await axios.get('/api/categories');
       setCategories(response.data.categories);
     } catch (error) {
       console.error('Failed to fetch categories:', error);
     }
-  };
+  }, []);
 
-  const fetchTransactions = async () => {
+  const fetchTransactions = useCallback(async () => {
     try {
       setLoading(true);
       const params = new URLSearchParams({
@@ -64,7 +60,15 @@ const Transactions = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [filters, pagination.page, pagination.limit]);
+
+  useEffect(() => {
+    fetchCategories();
+  }, [fetchCategories]);
+
+  useEffect(() => {
+    fetchTransactions();
+  }, [filters, pagination.page, fetchTransactions]);
 
   const handleFilterChange = (e) => {
     const { name, value } = e.target;
@@ -85,6 +89,56 @@ const Transactions = () => {
 
   const handlePageChange = (newPage) => {
     setPagination(prev => ({ ...prev, page: newPage }));
+  };
+
+  const handleStatusUpdate = async (transactionId, newStatus) => {
+    try {
+      setUpdatingStatus(prev => ({ ...prev, [transactionId]: true }));
+      
+      const response = await axios.patch(`/api/transactions/${transactionId}/status`, {
+        status: newStatus
+      });
+
+      // Update the transaction in the local state
+      setTransactions(prev => prev.map(transaction => 
+        transaction.id === transactionId 
+          ? { ...transaction, status: newStatus }
+          : transaction
+      ));
+
+      toast.success(response.data.message);
+    } catch (error) {
+      console.error('Failed to update transaction status:', error);
+      
+      // Handle specific error cases
+      if (error.response?.status === 401) {
+        toast.error('Session expired. Please log in again.');
+      } else if (error.response?.status === 404) {
+        toast.error('Transaction not found or already processed.');
+      } else if (error.response?.status === 400) {
+        toast.error(error.response?.data?.error || 'Invalid request. Transaction may already be processed.');
+      } else {
+        toast.error(error.response?.data?.error || 'Failed to update transaction status');
+      }
+    } finally {
+      setUpdatingStatus(prev => ({ ...prev, [transactionId]: false }));
+    }
+  };
+
+  const handleOpenStatusModal = (transaction) => {
+    setSelectedTransaction(transaction);
+    setShowStatusModal(true);
+  };
+
+  const handleStatusModalSuccess = () => {
+    setShowStatusModal(false);
+    setSelectedTransaction(null);
+    fetchTransactions(); // Refresh the transactions list
+  };
+
+  const handleStatusModalCancel = () => {
+    setShowStatusModal(false);
+    setSelectedTransaction(null);
   };
 
   const getStatusIcon = (status) => {
@@ -218,6 +272,16 @@ const Transactions = () => {
           </div>
         ) : (
           <>
+            {/* Show pending transactions count */}
+            {transactions.filter(t => t.status === 'pending').length > 0 && (
+              <div className="pending-transactions-notice">
+                <p>
+                  {transactions.filter(t => t.status === 'pending').length} pending transaction(s) 
+                  require your confirmation
+                </p>
+              </div>
+            )}
+
             {transactions.map(transaction => (
               <div key={transaction.id} className="transaction-item">
                 <div className="transaction-main">
@@ -250,6 +314,45 @@ const Transactions = () => {
                       </span>
                     </div>
                   </div>
+                </div>
+
+                {/* Confirmation buttons for pending transactions */}
+                {transaction.status === 'pending' && (
+                  <div className="transaction-actions">
+                    <div className="confirmation-message">
+                      Did you complete this payment?
+                    </div>
+                    <div className="confirmation-buttons">
+                      <button
+                        className="btn btn-success btn-sm"
+                        onClick={() => handleStatusUpdate(transaction.id, 'success')}
+                        disabled={updatingStatus[transaction.id]}
+                      >
+                        <FiCheck size={14} />
+                        {updatingStatus[transaction.id] ? 'Confirming...' : 'Yes, Completed'}
+                      </button>
+                      <button
+                        className="btn btn-danger btn-sm"
+                        onClick={() => handleStatusUpdate(transaction.id, 'failed')}
+                        disabled={updatingStatus[transaction.id]}
+                      >
+                        <FiX size={14} />
+                        {updatingStatus[transaction.id] ? 'Rejecting...' : 'No, Failed'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Edit Status Button - Available for all transactions */}
+                <div className="transaction-actions">
+                  <button
+                    className="btn btn-outline btn-sm edit-status-btn"
+                    onClick={() => handleOpenStatusModal(transaction)}
+                    title="Edit transaction status"
+                  >
+                    <FiEdit3 size={14} />
+                    Edit Status
+                  </button>
                 </div>
 
                 {transaction.upi_transaction_id && (
@@ -288,6 +391,15 @@ const Transactions = () => {
           </>
         )}
       </div>
+
+      {/* Transaction Status Modal */}
+      {showStatusModal && selectedTransaction && (
+        <TransactionStatusModal
+          transaction={selectedTransaction}
+          onSuccess={handleStatusModalSuccess}
+          onCancel={handleStatusModalCancel}
+        />
+      )}
     </div>
   );
 };

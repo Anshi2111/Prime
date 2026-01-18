@@ -32,82 +32,112 @@ router.post('/generate-intent', [
 
   const db = getDatabase();
 
-  // Check if category exists and has sufficient balance
+  // STEP 1: Fetch category by ID (EXPLICIT - never inferred)
   db.get(
-    'SELECT c.*, u.monthly_salary FROM categories c JOIN users u ON c.user_id = u.id WHERE c.id = ? AND c.user_id = ?',
+    'SELECT * FROM categories WHERE id = ? AND user_id = ?',
     [categoryId, req.user.userId],
-    (err, result) => {
+    (err, category) => {
       if (err) {
         console.error('Database error fetching category:', err);
         return res.status(500).json({ error: 'Database error occurred. Please try again.' });
       }
 
-      if (!result) {
+      if (!category) {
         return res.status(404).json({ error: 'Budget category not found. Please refresh and try again.' });
       }
 
-      const category = result;
+      // STEP 2: Get user's monthly salary for calculations
+      db.get('SELECT monthly_salary FROM users WHERE id = ?', [req.user.userId], (err, user) => {
+        if (err) {
+          return res.status(500).json({ error: 'Database error occurred. Please try again.' });
+        }
 
-      // Check if user has monthly salary set
-      if (!category.monthly_salary || category.monthly_salary <= 0) {
-        return res.status(400).json({ 
-          error: 'Monthly salary not set. Please update your profile before making payments.' 
-        });
-      }
+        const monthlyIncome = user?.monthly_salary || 0;
 
-      // Check balance
-      if (category.current_balance < roundedAmount) {
-        return res.status(400).json({ 
-          error: `Insufficient balance in ${category.name} category. Available: ₹${category.current_balance.toLocaleString('en-IN')}, Required: ₹${roundedAmount.toLocaleString('en-IN')}`,
-          availableBalance: category.current_balance,
-          requestedAmount: roundedAmount,
-          shortfall: roundedAmount - category.current_balance
-        });
-      }
+        // Check if user has monthly salary set
+        if (!monthlyIncome || monthlyIncome <= 0) {
+          return res.status(400).json({ 
+            error: 'Monthly salary not set. Please update your profile before making payments.' 
+          });
+        }
 
-      // Validate merchant configuration
-      const merchantVPA = process.env.UPI_MERCHANT_VPA || 'smartkharch@paytm';
-      const merchantName = process.env.UPI_MERCHANT_NAME || 'SmartKharch';
-      
-      if (!merchantVPA.includes('@')) {
-        console.error('Invalid UPI merchant VPA configuration');
-        return res.status(500).json({ error: 'Payment configuration error. Please contact support.' });
-      }
+        // STEP 3: Calculate allocated amount (SINGLE SOURCE OF TRUTH)
+        let allocatedAmount;
+        if (category.allocation_type === 'percentage') {
+          allocatedAmount = Math.round((monthlyIncome * category.allocation_percentage) / 100);
+        } else {
+          allocatedAmount = Math.round(category.fixed_amount || 0);
+        }
 
-      const transactionNote = description.trim() || `Payment from ${category.name}`;
-      const transactionRef = `SK${Date.now()}${categoryId}`;
+        // STEP 4: Calculate spent amount from transactions
+        db.get(
+          'SELECT COALESCE(SUM(amount), 0) as spentAmount FROM transactions WHERE category_id = ? AND user_id = ? AND status = "user-confirmed"',
+          [categoryId, req.user.userId],
+          (err, result) => {
+            if (err) {
+              console.error('Database error calculating spent amount:', err);
+              return res.status(500).json({ error: 'Database error occurred. Please try again.' });
+            }
 
-      const baseParams = {
-        pa: merchantVPA,
-        pn: merchantName,
-        am: roundedAmount.toFixed(2),
-        cu: 'INR',
-        tn: transactionNote,
-        tr: transactionRef
-      };
+            const spentAmount = result?.spentAmount || 0;
+            const remainingBalance = allocatedAmount - spentAmount;
 
-      const upiIntents = {
-        generic: `upi://pay?${new URLSearchParams(baseParams).toString()}`,
-        googlepay: `tez://upi/pay?${new URLSearchParams(baseParams).toString()}`,
-        phonepe: `phonepe://pay?${new URLSearchParams(baseParams).toString()}`,
-        paytm: `paytmmp://pay?${new URLSearchParams(baseParams).toString()}`,
-        bhim: `bhim://pay?${new URLSearchParams(baseParams).toString()}`
-      };
+            // STEP 5: Validate balance
+            if (remainingBalance < roundedAmount) {
+              return res.status(400).json({ 
+                error: `Insufficient balance in ${category.name} category. Available: ₹${remainingBalance.toLocaleString('en-IN')}, Required: ₹${roundedAmount.toLocaleString('en-IN')}`,
+                availableBalance: remainingBalance,
+                requestedAmount: roundedAmount,
+                shortfall: roundedAmount - remainingBalance
+              });
+            }
 
-      res.json({
-        success: true,
-        categoryId,
-        categoryName: category.name,
-        amount: roundedAmount,
-        availableBalance: category.current_balance,
-        remainingBalance: category.current_balance - roundedAmount,
-        upiIntents,
-        description: transactionNote,
-        transactionRef,
-        merchantVPA,
-        merchantName,
-        warning: roundedAmount > (category.current_balance * 0.8) ? 
-          'This payment will use more than 80% of your category budget.' : null
+            // Validate merchant configuration
+            const merchantVPA = process.env.UPI_MERCHANT_VPA || 'smartkharch@paytm';
+            const merchantName = process.env.UPI_MERCHANT_NAME || 'SmartKharch';
+            
+            if (!merchantVPA.includes('@')) {
+              console.error('Invalid UPI merchant VPA configuration');
+              return res.status(500).json({ error: 'Payment configuration error. Please contact support.' });
+            }
+
+            const transactionNote = description.trim() || `Payment from ${category.name}`;
+            const transactionRef = `SK${Date.now()}${categoryId}`;
+
+            const baseParams = {
+              pa: merchantVPA,
+              pn: merchantName,
+              am: roundedAmount.toFixed(2),
+              cu: 'INR',
+              tn: transactionNote,
+              tr: transactionRef
+            };
+
+            const upiIntents = {
+              generic: `upi://pay?${new URLSearchParams(baseParams).toString()}`,
+              googlepay: `tez://upi/pay?${new URLSearchParams(baseParams).toString()}`,
+              phonepe: `phonepe://pay?${new URLSearchParams(baseParams).toString()}`,
+              paytm: `paytmmp://pay?${new URLSearchParams(baseParams).toString()}`,
+              bhim: `bhim://pay?${new URLSearchParams(baseParams).toString()}`
+            };
+
+            res.json({
+              success: true,
+              categoryId,
+              categoryName: category.name,
+              amount: roundedAmount,
+              availableBalance: remainingBalance,
+              remainingBalance: remainingBalance - roundedAmount,
+              upiIntents,
+              description: transactionNote,
+              transactionRef,
+              merchantVPA,
+              merchantName,
+              warning: roundedAmount > (remainingBalance * 0.8) ? 
+                'This payment will use more than 80% of your category budget.' : null
+            });
+          }
+        );
       });
     }
   );
@@ -144,7 +174,7 @@ router.post('/confirm-payment', [
   db.serialize(() => {
     db.run('BEGIN TRANSACTION');
 
-    // Verify category and balance again (with row lock)
+    // STEP 1: Fetch category by ID (EXPLICIT - never inferred)
     db.get(
       'SELECT * FROM categories WHERE id = ? AND user_id = ?',
       [categoryId, req.user.userId],
@@ -160,77 +190,111 @@ router.post('/confirm-payment', [
           return res.status(404).json({ error: 'Budget category not found. Please refresh and try again.' });
         }
 
-        // Double-check balance to prevent race conditions
-        if (category.current_balance < roundedAmount) {
-          db.run('ROLLBACK');
-          return res.status(400).json({ 
-            error: `Insufficient balance in ${category.name} category. Available: ₹${category.current_balance.toLocaleString('en-IN')}, Required: ₹${roundedAmount.toLocaleString('en-IN')}`,
-            availableBalance: category.current_balance,
-            requestedAmount: roundedAmount
-          });
-        }
+        // DEBUGGING: Log fetched category
 
-        // Create transaction record
-        db.run(
-          'INSERT INTO transactions (user_id, category_id, amount, description, status, payment_method, upi_app, transaction_ref, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime("now"))',
-          [req.user.userId, categoryId, roundedAmount, description.trim(), 'user-confirmed', 'UPI', upiApp, transactionRef],
-          function(err) {
+        // STEP 2: Calculate allocated amount (SINGLE SOURCE OF TRUTH)
+        let allocatedAmount;
+        if (category.allocation_type === 'percentage') {
+          // Get user's monthly salary for percentage calculation
+          db.get('SELECT monthly_salary FROM users WHERE id = ?', [req.user.userId], (err, user) => {
             if (err) {
               db.run('ROLLBACK');
-              console.error('Failed to create transaction:', err);
-              return res.status(500).json({ error: 'Failed to record transaction. Please try again.' });
+              return res.status(500).json({ error: 'Database error occurred. Please try again.' });
             }
+            
+            const monthlyIncome = user?.monthly_salary || 0;
+            allocatedAmount = Math.round((monthlyIncome * category.allocation_percentage) / 100);
+            
+            // Continue with balance calculation
+            calculateAndValidateBalance(allocatedAmount);
+          });
+        } else {
+          allocatedAmount = Math.round(category.fixed_amount || 0);
+          // Continue with balance calculation
+          calculateAndValidateBalance(allocatedAmount);
+        }
 
-            const transactionId = this.lastID;
-            const newBalance = Math.max(0, category.current_balance - roundedAmount);
+        function calculateAndValidateBalance(allocatedAmount) {
+          // STEP 3: Calculate spent amount from transactions (SINGLE SOURCE OF TRUTH)
+          db.get(
+            'SELECT COALESCE(SUM(amount), 0) as spentAmount FROM transactions WHERE category_id = ? AND user_id = ? AND status = "user-confirmed"',
+            [categoryId, req.user.userId],
+            (err, result) => {
+              if (err) {
+                db.run('ROLLBACK');
+                console.error('Database error calculating spent amount:', err);
+                return res.status(500).json({ error: 'Database error occurred. Please try again.' });
+              }
 
-            // Update category balance
-            db.run(
-              'UPDATE categories SET current_balance = ?, updated_at = datetime("now") WHERE id = ?',
-              [newBalance, categoryId],
-              (err) => {
-                if (err) {
-                  db.run('ROLLBACK');
-                  console.error('Failed to update category balance:', err);
-                  return res.status(500).json({ error: 'Failed to update balance. Please try again.' });
-                }
+              const spentAmount = result?.spentAmount || 0;
+              const remainingBalance = allocatedAmount - spentAmount;
 
-                // Commit transaction
-                db.run('COMMIT', (err) => {
-                  if (err) {
-                    console.error('Failed to commit transaction:', err);
-                    return res.status(500).json({ error: 'Transaction failed. Please try again.' });
-                  }
-
-                  res.json({
-                    success: true,
-                    message: 'Payment confirmed successfully! Your budget has been updated.',
-                    transaction: {
-                      id: transactionId,
-                      categoryId,
-                      categoryName: category.name,
-                      amount: roundedAmount,
-                      description: description.trim(),
-                      status: 'user-confirmed',
-                      upiApp,
-                      transactionRef,
-                      timestamp: new Date().toISOString()
-                    },
-                    balanceUpdate: {
-                      previousBalance: category.current_balance,
-                      newBalance,
-                      amountSpent: roundedAmount
-                    },
-                    warning: newBalance === 0 ? 
-                      `${category.name} category budget is now exhausted.` : 
-                      newBalance < (category.current_balance * 0.2) ? 
-                      `${category.name} category has less than 20% budget remaining.` : null
-                  });
+              // STEP 4: Validate balance (CRITICAL VALIDATION)
+              if (remainingBalance < roundedAmount) {
+                db.run('ROLLBACK');
+                const errorMessage = `Insufficient balance in ${category.name} category. Available: ₹${remainingBalance.toLocaleString('en-IN')}, Required: ₹${roundedAmount.toLocaleString('en-IN')}`;
+                return res.status(400).json({ 
+                  error: errorMessage,
+                  availableBalance: remainingBalance,
+                  requestedAmount: roundedAmount
                 });
               }
-            );
-          }
-        );
+
+              // STEP 5: Create transaction record
+              db.run(
+                'INSERT INTO transactions (user_id, category_id, amount, description, status, payment_method, upi_app, transaction_ref, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime("now"))',
+                [req.user.userId, categoryId, roundedAmount, description.trim(), 'user-confirmed', 'UPI', upiApp, transactionRef],
+                function(err) {
+                  if (err) {
+                    db.run('ROLLBACK');
+                    console.error('Failed to create transaction:', err);
+                    return res.status(500).json({ error: 'Failed to record transaction. Please try again.' });
+                  }
+
+                  const transactionId = this.lastID;
+                  const newRemainingBalance = remainingBalance - roundedAmount;
+
+                  // Commit transaction
+                  db.run('COMMIT', (err) => {
+                    if (err) {
+                      console.error('Failed to commit transaction:', err);
+                      return res.status(500).json({ error: 'Transaction failed. Please try again.' });
+                    }
+
+                    // Invalidate finance state cache to ensure fresh data
+                    const FinanceStateService = require('../services/financeStateService');
+                    FinanceStateService.invalidateCache(req.user.userId);
+
+                    res.json({
+                      success: true,
+                      message: 'Payment confirmed successfully! Your budget has been updated.',
+                      transaction: {
+                        id: transactionId,
+                        categoryId,
+                        categoryName: category.name,
+                        amount: roundedAmount,
+                        description: description.trim(),
+                        status: 'user-confirmed',
+                        upiApp,
+                        transactionRef,
+                        timestamp: new Date().toISOString()
+                      },
+                      balanceUpdate: {
+                        previousBalance: remainingBalance,
+                        newBalance: newRemainingBalance,
+                        amountSpent: roundedAmount
+                      },
+                      warning: newRemainingBalance === 0 ? 
+                        `${category.name} category budget is now exhausted.` : 
+                        newRemainingBalance < (allocatedAmount * 0.2) ? 
+                        `${category.name} category has less than 20% budget remaining.` : null
+                    });
+                  });
+                }
+              );
+            }
+          );
+        }
       }
     );
   });

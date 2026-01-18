@@ -2,8 +2,19 @@ const express = require('express');
 const { body, validationResult } = require('express-validator');
 const { getDatabase } = require('../database/init');
 const { authenticateToken } = require('../middleware/auth');
+const ExpenseBasedValidationService = require('../services/expenseBasedValidationService');
+const FinancialUtils = require('../utils/financial');
+const logger = require('../utils/logger');
 
 const router = express.Router();
+
+// Lazy-load validation service
+const getValidationService = () => {
+  if (!router.validationService) {
+    router.validationService = new ExpenseBasedValidationService();
+  }
+  return router.validationService;
+};
 
 // Get all categories for user
 router.get('/', authenticateToken, (req, res) => {
@@ -26,11 +37,11 @@ router.get('/', authenticateToken, (req, res) => {
 router.post('/', [
   authenticateToken,
   body('name').trim().isLength({ min: 1, max: 50 }),
-  body('allocationType').isIn(['percentage', 'fixed']),
-  body('allocationPercentage').optional().isFloat({ min: 0, max: 100 }),
-  body('fixedAmount').optional().isFloat({ min: 0 }),
+  body('allocation_type').isIn(['percentage', 'fixed']),
+  body('allocation_percentage').optional().isFloat({ min: 0, max: 100 }),
+  body('fixed_amount').optional().isFloat({ min: 0 }),
   body('color').optional().isHexColor()
-], (req, res) => {
+], async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
     return res.status(400).json({ errors: errors.array() });
@@ -38,96 +49,112 @@ router.post('/', [
 
   const { 
     name, 
-    allocationType, 
-    allocationPercentage = 0, 
-    fixedAmount = 0, 
+    allocation_type, 
+    allocation_percentage = 0, 
+    fixed_amount = 0, 
     color = '#3B82F6' 
   } = req.body;
   const db = getDatabase();
+  const validationService = getValidationService();
 
-  // Validate allocation values
-  if (allocationType === 'percentage' && !allocationPercentage) {
-    return res.status(400).json({ error: 'Percentage value is required for percentage-based allocation' });
-  }
-  
-  if (allocationType === 'fixed' && !fixedAmount) {
-    return res.status(400).json({ error: 'Fixed amount is required for fixed-amount allocation' });
-  }
-
-  // Get user's monthly salary and existing allocations
-  db.get('SELECT monthly_salary FROM users WHERE id = ?', [req.user.userId], (err, user) => {
-    if (err) {
-      return res.status(500).json({ error: 'Database error' });
+  try {
+    // Validate allocation values
+    if (allocation_type === 'percentage' && !allocation_percentage) {
+      return res.status(400).json({ error: 'Percentage value is required for percentage-based allocation' });
+    }
+    
+    if (allocation_type === 'fixed' && !fixed_amount) {
+      return res.status(400).json({ error: 'Fixed amount is required for fixed-amount allocation' });
     }
 
-    if (!user || !user.monthly_salary) {
-      return res.status(400).json({ error: 'Monthly salary must be set before creating categories' });
-    }
+    // Get existing categories for validation
+    const existingCategories = await new Promise((resolve, reject) => {
+      db.all('SELECT * FROM categories WHERE user_id = ?', [req.user.userId], (err, rows) => {
+        if (err) reject(err);
+        else resolve(rows || []);
+      });
+    });
 
-    // Check total allocations
-    db.get(
-      `SELECT 
-        SUM(CASE WHEN allocation_type = 'percentage' THEN allocation_percentage ELSE 0 END) as total_percentage,
-        SUM(CASE WHEN allocation_type = 'fixed' THEN fixed_amount ELSE 0 END) as total_fixed
-       FROM categories WHERE user_id = ?`,
-      [req.user.userId],
-      (err, result) => {
-        if (err) {
-          return res.status(500).json({ error: 'Database error' });
-        }
-
-        const currentPercentage = result.total_percentage || 0;
-        const currentFixed = result.total_fixed || 0;
-
-        // Validate new allocation doesn't exceed limits
-        if (allocationType === 'percentage') {
-          if (currentPercentage + allocationPercentage > 100) {
-            return res.status(400).json({ 
-              error: `Total percentage allocation cannot exceed 100%. Current: ${currentPercentage}%` 
-            });
-          }
-        } else {
-          const percentageAmount = (user.monthly_salary * currentPercentage) / 100;
-          if (percentageAmount + currentFixed + fixedAmount > user.monthly_salary) {
-            return res.status(400).json({ 
-              error: 'Total allocation cannot exceed monthly salary' 
-            });
-          }
-        }
-
-        // Calculate initial balance
-        let initialBalance;
-        if (allocationType === 'percentage') {
-          initialBalance = (user.monthly_salary * allocationPercentage) / 100;
-        } else {
-          initialBalance = fixedAmount;
-        }
-
-        db.run(
-          'INSERT INTO categories (user_id, name, allocation_type, allocation_percentage, fixed_amount, current_balance, color) VALUES (?, ?, ?, ?, ?, ?, ?)',
-          [req.user.userId, name, allocationType, allocationPercentage, fixedAmount, initialBalance, color],
-          function(err) {
-            if (err) {
-              return res.status(500).json({ error: 'Failed to create category' });
-            }
-
-            res.status(201).json({
-              message: 'Category created successfully',
-              category: {
-                id: this.lastID,
-                name,
-                allocation_type: allocationType,
-                allocation_percentage: allocationPercentage,
-                fixed_amount: fixedAmount,
-                current_balance: initialBalance,
-                color
-              }
-            });
-          }
-        );
-      }
+    // Validate using expense-based validation service
+    const validation = await validationService.validateVariableExpenseCategory(
+      req.user.userId,
+      { allocation_type, allocation_percentage, fixed_amount },
+      existingCategories
     );
-  });
+
+    if (!validation.isValid) {
+      logger.warn('Variable expense category validation failed', {
+        userId: req.user.userId,
+        categoryData: { name, allocation_type, allocation_percentage, fixed_amount },
+        error: validation.error,
+        code: validation.code
+      });
+      
+      return res.status(400).json({ 
+        error: validation.error,
+        code: validation.code,
+        details: validation.details
+      });
+    }
+
+    // Calculate initial balance using FinancialUtils
+    let initialBalance;
+    if (allocation_type === 'percentage') {
+      const remainingBudget = validation.details.remainingBudget;
+      initialBalance = FinancialUtils.multiplyMoney(remainingBudget, allocation_percentage / 100);
+    } else {
+      initialBalance = FinancialUtils.roundCurrency(fixed_amount);
+    }
+
+    // Create category
+    const categoryId = await new Promise((resolve, reject) => {
+      db.run(
+        'INSERT INTO categories (user_id, name, allocation_type, allocation_percentage, fixed_amount, current_balance, color) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [req.user.userId, name, allocation_type, allocation_percentage, fixed_amount, initialBalance, color],
+        function(err) {
+          if (err) reject(err);
+          else resolve(this.lastID);
+        }
+      );
+    });
+
+    logger.info('Variable expense category created successfully', {
+      userId: req.user.userId,
+      categoryId,
+      name,
+      allocation_type,
+      initialBalance
+    });
+
+    res.status(201).json({
+      message: 'Category created successfully',
+      category: {
+        id: categoryId,
+        name,
+        allocation_type,
+        allocation_percentage,
+        fixed_amount,
+        current_balance: initialBalance,
+        color
+      },
+      validation: {
+        warning: validation.warning,
+        details: validation.details
+      }
+    });
+
+  } catch (error) {
+    logger.error('Error creating variable expense category', {
+      userId: req.user.userId,
+      categoryData: { name, allocation_type, allocation_percentage, fixed_amount },
+      error: error.message
+    });
+    
+    res.status(500).json({ 
+      error: 'Failed to create category',
+      details: error.message
+    });
+  }
 });
 
 // Update category

@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { FiTarget } from 'react-icons/fi';
 import './SplashScreen.css';
 
 const SplashScreen = ({ onComplete }) => {
@@ -21,13 +20,12 @@ const SplashScreen = ({ onComplete }) => {
       <div className="splash-content">
         <div className="splash-logo">
           <div className="logo-icon-large">
-            <FiTarget size={64} />
+            <img src="/logo.svg" alt="SmartKharch" width="120" height="90" />
           </div>
-          <h1 className="splash-title">SmartKharch</h1>
         </div>
         
         <div className="splash-tagline">
-          <p>"Pehle frustrate hona hai, phir baad mein problem nahi"</p>
+          <p>"Pehle pata chale, baad mein problem nahi"</p>
         </div>
         
         <div className="splash-loader">

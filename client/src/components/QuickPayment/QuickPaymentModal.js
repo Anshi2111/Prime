@@ -1,20 +1,25 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import axios from 'axios';
 import { toast } from 'react-toastify';
-import { FiX, FiCreditCard, FiCheck, FiExternalLink } from 'react-icons/fi';
+import { FiX, FiCheck, FiExternalLink } from 'react-icons/fi';
 import UpiAppSelector from './UpiAppSelector';
 import './QuickPaymentModal.css';
 
-const QuickPaymentModal = ({ category, onSuccess, onCancel }) => {
+const QuickPaymentModal = ({ category, fixedExpense, onSuccess, onCancel }) => {
   const [step, setStep] = useState(1); // 1: Amount, 2: UPI App, 3: Confirmation
   const [formData, setFormData] = useState({
-    amount: '',
-    description: ''
+    amount: fixedExpense ? fixedExpense.amount.toString() : '',
+    description: fixedExpense ? `Payment for ${fixedExpense.category_name}` : ''
   });
   const [selectedUpiApp, setSelectedUpiApp] = useState(null);
-  const [upiIntents, setUpiIntents] = useState(null);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState({});
+
+  // Determine if this is a fixed expense or variable category
+  const isFixedExpense = !!fixedExpense;
+  const expenseType = isFixedExpense ? 'Fixed' : 'Variable';
+  const expenseName = isFixedExpense ? fixedExpense.category_name : category.name;
+  const availableAmount = isFixedExpense ? fixedExpense.amount : (category.remainingAmount || 0);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -38,61 +43,42 @@ const QuickPaymentModal = ({ category, onSuccess, onCancel }) => {
       newErrors.amount = 'Amount is required';
     } else if (isNaN(formData.amount) || parseFloat(formData.amount) <= 0) {
       newErrors.amount = 'Please enter a valid amount';
-    } else if (parseFloat(formData.amount) > category.current_balance) {
-      newErrors.amount = `Amount cannot exceed available balance (₹${category.current_balance.toFixed(2)})`;
+    } else if (!isFixedExpense && parseFloat(formData.amount) > availableAmount) {
+      newErrors.amount = `Amount cannot exceed available balance (₹${availableAmount.toFixed(2)})`;
     }
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleAmountNext = async () => {
+  const handleAmountNext = () => {
     if (!validateAmount()) return;
-
-    setLoading(true);
-    try {
-      const response = await axios.post('/api/upi/generate-intent', {
-        categoryId: category.id,
-        amount: parseFloat(formData.amount),
-        description: formData.description
-      });
-
-      setUpiIntents(response.data.upiIntents);
-      setStep(2);
-    } catch (error) {
-      const message = error.response?.data?.error || 'Failed to generate payment intent';
-      toast.error(message);
-      if (error.response?.data?.availableBalance !== undefined) {
-        setErrors({
-          amount: `Insufficient balance. Available: ₹${error.response.data.availableBalance.toFixed(2)}`
-        });
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleUpiAppSelect = (upiApp) => {
-    setSelectedUpiApp(upiApp);
-    
-    // Open UPI app
-    const intent = upiIntents[upiApp.id];
-    if (intent) {
-      window.location.href = intent;
-      setStep(3);
-    }
+    setStep(2);
   };
 
   const handlePaymentConfirmation = async (completed) => {
     if (completed) {
       setLoading(true);
       try {
-        await axios.post('/api/upi/confirm-payment', {
-          categoryId: category.id,
-          amount: parseFloat(formData.amount),
-          description: formData.description,
-          upiApp: selectedUpiApp?.name || 'UPI'
-        });
+        if (isFixedExpense) {
+          // Handle fixed expense payment
+          await axios.post('/api/transactions/fixed-expense', {
+            fixedExpenseId: fixedExpense.id,
+            amount: parseFloat(formData.amount),
+            description: formData.description,
+            paymentMethod: 'UPI',
+            upiApp: selectedUpiApp?.name || 'UPI',
+            status: 'user-confirmed'
+          });
+        } else {
+          // Handle variable category payment
+          await axios.post('/api/upi/confirm-payment', {
+            categoryId: category.id,
+            amount: parseFloat(formData.amount),
+            description: formData.description,
+            upiApp: selectedUpiApp?.name || 'UPI'
+          });
+        }
 
         toast.success('Payment confirmed successfully!');
         onSuccess();
@@ -135,11 +121,19 @@ const QuickPaymentModal = ({ category, onSuccess, onCancel }) => {
             <div className="category-info">
               <div 
                 className="category-color"
-                style={{ backgroundColor: category.color }}
+                style={{ backgroundColor: isFixedExpense ? '#EF4444' : (category?.color || '#354A21') }}
               />
-              <span className="category-name">{category.name}</span>
+              <span className="category-name">
+                {expenseName}
+                <span className={`expense-badge ${isFixedExpense ? 'fixed-badge' : 'variable-badge'}`}>
+                  {expenseType}
+                </span>
+              </span>
               <span className="available-balance">
-                Available: {formatCurrency(category.current_balance)}
+                {isFixedExpense ? 
+                  `Amount: ${formatCurrency(availableAmount)}` : 
+                  `Available: ${formatCurrency(availableAmount)}`
+                }
               </span>
             </div>
           </div>
@@ -195,13 +189,16 @@ const QuickPaymentModal = ({ category, onSuccess, onCancel }) => {
               <div className="quick-amounts">
                 <span className="quick-amounts-label">Quick amounts:</span>
                 <div className="quick-amounts-buttons">
-                  {[100, 500, 1000, 2000].map(amount => (
+                  {(isFixedExpense ? 
+                    [Math.round(availableAmount * 0.25), Math.round(availableAmount * 0.5), Math.round(availableAmount * 0.75), availableAmount] :
+                    [100, 500, 1000, 2000]
+                  ).map(amount => (
                     <button
                       key={amount}
                       type="button"
                       className="quick-amount-btn"
                       onClick={() => setFormData(prev => ({ ...prev, amount: amount.toString() }))}
-                      disabled={amount > category.current_balance}
+                      disabled={!isFixedExpense && amount > availableAmount}
                     >
                       ₹{amount}
                     </button>
@@ -221,9 +218,9 @@ const QuickPaymentModal = ({ category, onSuccess, onCancel }) => {
                   type="button"
                   className="btn btn-primary"
                   onClick={handleAmountNext}
-                  disabled={!formData.amount || loading}
+                  disabled={!formData.amount}
                 >
-                  {loading ? 'Processing...' : 'Continue'}
+                  Continue
                 </button>
               </div>
             </div>
@@ -244,7 +241,30 @@ const QuickPaymentModal = ({ category, onSuccess, onCancel }) => {
                 )}
               </div>
 
-              <UpiAppSelector onSelect={handleUpiAppSelect} />
+              <UpiAppSelector 
+                paymentData={{
+                  pa: 'smartkharch@upi', // Your UPI ID
+                  pn: 'SmartKharch',
+                  am: formData.amount,
+                  tn: formData.description || `Payment to ${expenseName}`,
+                  tr: `TXN${Date.now()}`
+                }}
+                onPaymentResult={(result) => {
+                  if (result.success) {
+                    if (result.userConfirmed) {
+                      // User manually confirmed payment
+                      handlePaymentConfirmation(true);
+                    } else {
+                      // App redirect successful, show confirmation step
+                      setSelectedUpiApp({ name: result.app });
+                      setStep(3);
+                    }
+                  } else {
+                    toast.error(result.error || 'Payment failed');
+                  }
+                }}
+                onCancel={() => setStep(1)}
+              />
 
               <div className="step-actions">
                 <button
@@ -276,7 +296,12 @@ const QuickPaymentModal = ({ category, onSuccess, onCancel }) => {
                   </div>
                   <div className="detail-item">
                     <span className="detail-label">Category:</span>
-                    <span className="detail-value">{category.name}</span>
+                    <span className="detail-value">
+                      {expenseName}
+                      <span className={`expense-badge ${isFixedExpense ? 'fixed-badge' : 'variable-badge'}`}>
+                        {expenseType}
+                      </span>
+                    </span>
                   </div>
                   {formData.description && (
                     <div className="detail-item">

@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FiEye, FiEyeOff } from 'react-icons/fi';
 import { useAuth } from '../../contexts/AuthContext';
-import GoogleSignIn from './GoogleSignIn';
 import LoadingSpinner from '../UI/LoadingSpinner';
 import './Auth.css';
 
@@ -64,17 +63,6 @@ const Login = () => {
     }
   };
 
-  const handleGoogleSuccess = (data) => {
-    // Google sign-in is handled by redirect, so this might not be used
-    // But keeping it for potential future use
-    console.log('Google sign-in success:', data);
-  };
-
-  const handleGoogleError = (error) => {
-    console.error('Google sign-in error:', error);
-    setErrors({ general: error });
-  };
-
   if (loading) {
     return <LoadingSpinner />;
   }
@@ -83,26 +71,17 @@ const Login = () => {
     <div className="auth-container">
       <div className="auth-card">
         <div className="auth-header">
+          <div className="auth-logo">
+            <img src="/logo-icon.svg" alt="SmartKharch" width="48" height="48" />
+          </div>
           <h1 className="auth-title">Welcome Back</h1>
           <p className="auth-subtitle">Sign in to your SmartKharch account</p>
-          <p className="auth-tagline">"Pehle frustrate hona hai, phir baad mein problem nahi"</p>
+          <p className="auth-tagline">"Pehle pata chale, baad mein problem nahi"</p>
         </div>
 
         <div className="auth-form-container">
-          {/* Google Sign-In */}
-          <div className="google-signin-section">
-            <GoogleSignIn 
-              onSuccess={handleGoogleSuccess}
-              onError={handleGoogleError}
-              text="Sign in with Google"
-            />
-          </div>
-
-          <div className="auth-divider">
-            <span>or</span>
-          </div>
-
-          <form onSubmit={handleSubmit} className="auth-form">
+          <form onSubmit={handleSubmit}>
+          <div className="auth-form">
           {errors.general && (
             <div className="form-error mb-4">
               {errors.general}
@@ -164,6 +143,7 @@ const Login = () => {
           >
             {loading ? 'Signing In...' : 'Sign In'}
           </button>
+          </div>
         </form>
         </div>
 
